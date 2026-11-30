@@ -65,254 +65,7 @@ let SPIN_SEGMENTS = [...DEFAULT_SPIN_SEGMENTS];
 let isConfigLoaded = false;
 
 // =========================================================
-// 3. Full-Screen Big Spin Wheel Loader & Visual Enhancements
-// =========================================================
-const loaderStartTime = Date.now();
-let loaderHideScheduled = false;
-
-function injectDynamicStylesAndLoader() {
-  if (!document.getElementById("dynamicEnhancementStyles")) {
-    const style = document.createElement("style");
-    style.id = "dynamicEnhancementStyles";
-    style.textContent = `
-      /* Full-Screen Big Spin Loader Overlay */
-      #appSpinLoader {
-        position: fixed;
-        inset: 0;
-        width: 100vw;
-        height: 100vh;
-        background: radial-gradient(circle at center, #162447 0%, #090e1a 68%, #04070e 100%);
-        z-index: 99999;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
-        gap: 22px;
-        transition: opacity 0.4s ease, visibility 0.4s ease, transform 0.4s ease;
-      }
-      #appSpinLoader.hidden {
-        opacity: 0;
-        visibility: hidden;
-        transform: scale(1.04);
-        pointer-events: none;
-      }
-      .big-wheel-loader-stage {
-        position: relative;
-        width: min(68vw, 260px);
-        height: min(68vw, 260px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .big-wheel-loader-glow {
-        position: absolute;
-        inset: -16px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.35), rgba(139, 92, 246, 0.18) 55%, transparent 72%);
-        filter: blur(12px);
-        animation: loaderPulse 1.6s ease-in-out infinite;
-        pointer-events: none;
-      }
-      .big-wheel-loader-pointer {
-        position: absolute;
-        top: -14px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 0;
-        height: 0;
-        border-left: 15px solid transparent;
-        border-right: 15px solid transparent;
-        border-top: 30px solid #fbbf24;
-        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.75));
-        z-index: 5;
-      }
-      .big-wheel-loader-outer {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        padding: 10px;
-        background: conic-gradient(from 0deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #10b981, #38bdf8);
-        box-shadow: 0 0 36px rgba(56, 189, 248, 0.42), inset 0 0 12px rgba(0, 0, 0, 0.65);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-      }
-      .big-wheel-loader-spinner {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        position: relative;
-        background:
-          repeating-conic-gradient(
-            from -22.5deg,
-            rgba(9, 14, 26, 0.92) 0deg 2.2deg,
-            transparent 2.2deg 45deg
-          ),
-          conic-gradient(
-            from -22.5deg,
-            #2563eb 0deg 45deg,
-            #7c3aed 45deg 90deg,
-            #059669 90deg 135deg,
-            #0284c7 135deg 180deg,
-            #d97706 180deg 225deg,
-            #db2777 225deg 270deg,
-            #4f46e5 270deg 315deg,
-            #0ea5e9 315deg 360deg
-          );
-        box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.55);
-        animation: appLoaderRotate 1.2s linear infinite;
-        will-change: transform;
-      }
-      .big-wheel-loader-hub {
-        position: absolute;
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #fde047, #f59e0b, #b45309);
-        border: 4px solid #090e1a;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 14px;
-        font-weight: 900;
-        letter-spacing: 0.6px;
-        color: #1e1402;
-        z-index: 4;
-      }
-      .spin-loader-title {
-        font-size: 20px;
-        font-weight: 800;
-        background: linear-gradient(90deg, #38bdf8, #c084fc, #fbbf24, #38bdf8);
-        background-size: 200% auto;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        animation: gradientFlow 3s linear infinite;
-        letter-spacing: 0.4px;
-        text-align: center;
-      }
-      .spin-loader-sub {
-        font-size: 13px;
-        color: #cbd5e1;
-        animation: loaderPulse 1.3s ease-in-out infinite;
-        text-align: center;
-      }
-      @keyframes appLoaderRotate {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-      }
-      @keyframes loaderPulse {
-        0%, 100% { opacity: 0.6; }
-        50% { opacity: 1; }
-      }
-
-      /* Smooth Moving Text for Tasks & Notice */
-      .task-left {
-        min-width: 0;
-        overflow: hidden;
-      }
-      .task-title {
-        background: linear-gradient(90deg, #f8fafc, #7dd3fc, #c4b5fd, #f8fafc);
-        background-size: 200% auto;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        animation: gradientFlow 4s linear infinite, gentleSlideText 5s ease-in-out infinite alternate;
-      }
-      .task-desc {
-        color: #cbd5e1;
-        animation: gentleSlideText 6s ease-in-out infinite alternate-reverse;
-      }
-      .task-badge {
-        background: linear-gradient(90deg, #fbbf24, #34d399);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        font-weight: 700;
-      }
-      .notice-marquee-wrap {
-        overflow: hidden;
-        white-space: nowrap;
-        width: 100%;
-      }
-      .notice-marquee-track {
-        display: inline-block;
-        padding-left: 100%;
-        animation: noticeTicker 18s linear infinite;
-      }
-      .notice-marquee-wrap:hover .notice-marquee-track {
-        animation-play-state: paused;
-      }
-      @keyframes noticeTicker {
-        0% { transform: translateX(0); }
-        100% { transform: translateX(-100%); }
-      }
-      @keyframes gentleSlideText {
-        0% { transform: translateX(0px); }
-        100% { transform: translateX(8px); }
-      }
-      @keyframes gradientFlow {
-        0% { background-position: 0% center; }
-        100% { background-position: 200% center; }
-      }
-    `;
-    document.head.appendChild(style);
-  }
-
-  if (!document.getElementById("appSpinLoader") && document.body) {
-    const loader = document.createElement("div");
-    loader.id = "appSpinLoader";
-    loader.innerHTML = `
-      <div class="big-wheel-loader-stage">
-        <div class="big-wheel-loader-glow"></div>
-        <div class="big-wheel-loader-pointer"></div>
-        <div class="big-wheel-loader-outer">
-          <div class="big-wheel-loader-spinner"></div>
-          <div class="big-wheel-loader-hub">TON</div>
-        </div>
-      </div>
-      <div>
-        <div class="spin-loader-title">SpinTON Mini App</div>
-        <div class="spin-loader-sub" style="margin-top:6px;">Loading your Lucky Wheel & Rewards...</div>
-      </div>
-    `;
-    document.body.appendChild(loader);
-  }
-}
-
-function hideSpinLoader(immediate = false) {
-  const loader = document.getElementById("appSpinLoader");
-  if (!loader || loader.classList.contains("hidden")) return;
-
-  const minDisplayMs = immediate ? 0 : 900;
-  const elapsed = Date.now() - loaderStartTime;
-  const waitMs = Math.max(0, minDisplayMs - elapsed);
-
-  if (loaderHideScheduled && !immediate) return;
-  loaderHideScheduled = true;
-
-  setTimeout(() => {
-    const el = document.getElementById("appSpinLoader");
-    if (!el) return;
-    el.classList.add("hidden");
-    setTimeout(() => {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 420);
-  }, waitMs);
-}
-
-// Show Full-Screen Big Spin Loader immediately
-if (document.body) {
-  injectDynamicStylesAndLoader();
-} else {
-  document.addEventListener("DOMContentLoaded", injectDynamicStylesAndLoader);
-}
-
-// Safety fallback so loader never stays stuck
-setTimeout(() => hideSpinLoader(true), 8000);
-
-// =========================================================
-// 4. Telegram WebApp & Real User Verification
+// 3. Telegram WebApp & User Verification
 // =========================================================
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 if (tg) {
@@ -400,6 +153,252 @@ let loadedBannerKey = "";
 let tonConnectInitialized = false;
 let tonConnectUI = null;
 
+// =========================================================
+// 4. Entry-Only Spin Loader (Same Wheel Design as Spin Page)
+// =========================================================
+const loaderStartTime = Date.now();
+let loaderHideScheduled = false;
+
+function isInternalNavigation() {
+  try {
+    if (sessionStorage.getItem("spinton_entered") === "1") return true;
+  } catch (e) {}
+  try {
+    if (document.referrer && new URL(document.referrer).origin === window.location.origin) {
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function markAppEntered() {
+  try {
+    sessionStorage.setItem("spinton_entered", "1");
+  } catch (e) {}
+}
+
+function saveUiSessionCache() {
+  try {
+    if (USER_ID) {
+      sessionStorage.setItem("spinton_cache_user", JSON.stringify(userData));
+    }
+    sessionStorage.setItem("spinton_cache_config", JSON.stringify(CONFIG));
+    sessionStorage.setItem("spinton_cache_segments", JSON.stringify(SPIN_SEGMENTS));
+  } catch (e) {}
+}
+
+function hydrateUiFromSessionCache() {
+  try {
+    const cachedCfg = sessionStorage.getItem("spinton_cache_config");
+    const cachedSegs = sessionStorage.getItem("spinton_cache_segments");
+    const cachedUsr = sessionStorage.getItem("spinton_cache_user");
+
+    if (cachedCfg) {
+      CONFIG = { ...DEFAULT_CONFIG, ...JSON.parse(cachedCfg) };
+    }
+    if (cachedSegs) {
+      const parsedSegs = JSON.parse(cachedSegs);
+      if (Array.isArray(parsedSegs) && parsedSegs.length > 0) {
+        SPIN_SEGMENTS = parsedSegs;
+      }
+    }
+    if (cachedUsr && USER_ID) {
+      const parsedUsr = JSON.parse(cachedUsr);
+      if (String(parsedUsr.id) === USER_ID) {
+        userData = { ...userData, ...parsedUsr };
+      }
+    }
+  } catch (e) {}
+}
+
+const SHOW_ENTRY_LOADER = !isInternalNavigation();
+
+function injectDynamicStylesAndLoader() {
+  if (!document.getElementById("dynamicEnhancementStyles")) {
+    const style = document.createElement("style");
+    style.id = "dynamicEnhancementStyles";
+    style.textContent = `
+      /* Entry-Only Full-Screen Spin Wheel Loader */
+      #appSpinLoader {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        background: radial-gradient(circle at top, #1a2744 0%, #090e1a 65%, #050811 100%);
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        gap: 22px;
+        transition: opacity 0.4s ease, visibility 0.4s ease, transform 0.4s ease;
+      }
+      #appSpinLoader.hidden {
+        opacity: 0;
+        visibility: hidden;
+        transform: scale(1.04);
+        pointer-events: none;
+      }
+      #appSpinLoader .wheel-stage {
+        margin: 0 auto;
+        transform: scale(1.04);
+      }
+      #loaderSpinWheelCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        animation: appLoaderRotate 1.45s linear infinite;
+        will-change: transform;
+      }
+      .spin-loader-glow {
+        position: absolute;
+        inset: -18px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.32), rgba(139, 92, 246, 0.16) 55%, transparent 72%);
+        filter: blur(14px);
+        animation: loaderPulse 1.5s ease-in-out infinite;
+        pointer-events: none;
+      }
+      .spin-loader-title {
+        font-size: 20px;
+        font-weight: 800;
+        background: linear-gradient(90deg, #38bdf8, #c084fc, #fbbf24, #38bdf8);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradientFlow 3s linear infinite;
+        letter-spacing: 0.4px;
+        text-align: center;
+      }
+      .spin-loader-sub {
+        font-size: 13px;
+        color: #cbd5e1;
+        animation: loaderPulse 1.3s ease-in-out infinite;
+        text-align: center;
+        margin-top: 6px;
+      }
+      @keyframes appLoaderRotate {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      @keyframes loaderPulse {
+        0%, 100% { opacity: 0.6; }
+        50% { opacity: 1; }
+      }
+
+      /* Smooth Moving Text for Tasks & Notice */
+      .task-left {
+        min-width: 0;
+        overflow: hidden;
+      }
+      .task-title {
+        background: linear-gradient(90deg, #f8fafc, #7dd3fc, #c4b5fd, #f8fafc);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradientFlow 4s linear infinite, gentleSlideText 5s ease-in-out infinite alternate;
+      }
+      .task-desc {
+        color: #cbd5e1;
+        animation: gentleSlideText 6s ease-in-out infinite alternate-reverse;
+      }
+      .task-badge {
+        background: linear-gradient(90deg, #fbbf24, #34d399);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-weight: 700;
+      }
+      .notice-marquee-wrap {
+        overflow: hidden;
+        white-space: nowrap;
+        width: 100%;
+      }
+      .notice-marquee-track {
+        display: inline-block;
+        padding-left: 100%;
+        animation: noticeTicker 18s linear infinite;
+      }
+      .notice-marquee-wrap:hover .notice-marquee-track {
+        animation-play-state: paused;
+      }
+      @keyframes noticeTicker {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-100%); }
+      }
+      @keyframes gentleSlideText {
+        0% { transform: translateX(0px); }
+        100% { transform: translateX(8px); }
+      }
+      @keyframes gradientFlow {
+        0% { background-position: 0% center; }
+        100% { background-position: 200% center; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  if (SHOW_ENTRY_LOADER && !document.getElementById("appSpinLoader") && document.body) {
+    const loader = document.createElement("div");
+    loader.id = "appSpinLoader";
+    loader.innerHTML = `
+      <div class="wheel-stage">
+        <div class="spin-loader-glow"></div>
+        <div class="wheel-pointer"></div>
+        <div class="wheel-outer-ring">
+          <div class="wheel-canvas-wrap">
+            <canvas id="loaderSpinWheelCanvas" width="264" height="264"></canvas>
+          </div>
+          <div class="wheel-hub">TON</div>
+        </div>
+      </div>
+      <div>
+        <div class="spin-loader-title">SpinTON Mini App</div>
+        <div class="spin-loader-sub">Loading Lucky Wheel & Rewards...</div>
+      </div>
+    `;
+    document.body.appendChild(loader);
+    drawWheelOnCanvas(document.getElementById("loaderSpinWheelCanvas"));
+  }
+}
+
+function hideSpinLoader(immediate = false) {
+  markAppEntered();
+  const loader = document.getElementById("appSpinLoader");
+  if (!loader || loader.classList.contains("hidden")) return;
+
+  const minDisplayMs = immediate ? 0 : 950;
+  const elapsed = Date.now() - loaderStartTime;
+  const waitMs = Math.max(0, minDisplayMs - elapsed);
+
+  if (loaderHideScheduled && !immediate) return;
+  loaderHideScheduled = true;
+
+  setTimeout(() => {
+    const el = document.getElementById("appSpinLoader");
+    if (!el) return;
+    el.classList.add("hidden");
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 420);
+  }, waitMs);
+}
+
+if (document.body) {
+  injectDynamicStylesAndLoader();
+} else {
+  document.addEventListener("DOMContentLoaded", injectDynamicStylesAndLoader);
+}
+
+if (SHOW_ENTRY_LOADER) {
+  setTimeout(() => hideSpinLoader(true), 8000);
+} else {
+  markAppEntered();
+}
+
+// =========================================================
+// 5. Helpers
+// =========================================================
 function haptic(type = "light") {
   try { tg?.HapticFeedback?.impactOccurred(type); } catch (e) {}
 }
@@ -449,7 +448,7 @@ function renderBlockedScreen(title, message) {
 }
 
 // =========================================================
-// 5. Load & Listen to Firebase Config
+// 6. Load & Listen to Firebase Config
 // =========================================================
 function applyFirebaseConfig(remote) {
   if (!remote || typeof remote !== "object") return;
@@ -490,6 +489,7 @@ function applyFirebaseConfig(remote) {
 
   SPIN_SEGMENTS = validSegments.length > 0 ? validSegments : [...DEFAULT_SPIN_SEGMENTS];
   isConfigLoaded = true;
+  saveUiSessionCache();
 
   if (CONFIG.maintenanceMode) {
     renderBlockedScreen("Under Maintenance", CONFIG.maintenanceMessage);
@@ -536,7 +536,7 @@ function initFirebaseConfigListener() {
 }
 
 // =========================================================
-// 6. Firebase User Sync & Referral System
+// 7. Firebase User Sync & Referral System
 // =========================================================
 async function initUserInFirebase() {
   if (!USER_ID || !userRef) return;
@@ -613,6 +613,7 @@ async function initUserInFirebase() {
           withdrawHistory: val.withdrawHistory || {}
         };
         isFirebaseLoaded = true;
+        saveUiSessionCache();
         hideSpinLoader();
 
         if (userData.isBanned) {
@@ -630,13 +631,13 @@ async function initUserInFirebase() {
     });
   } catch (err) {
     console.error("Firebase Sync Error:", err);
-    hideSpinLoader();
+    hideSpinLoader(true);
     showToast("❌ Connection error. Please try again.");
   }
 }
 
 async function addSpins(spinCount, extraUpdates = {}) {
-  if (!isFirebaseLoaded || !userRef) return showToast("Please wait, loading your data...");
+  if (!isFirebaseLoaded || !userRef) return showToast("Please wait, syncing your data...");
   if (userData.isBanned) return showToast("❌ Your account is suspended.");
 
   try {
@@ -650,7 +651,7 @@ async function addSpins(spinCount, extraUpdates = {}) {
 }
 
 // =========================================================
-// 7. Render UI Across All Pages
+// 8. Render UI Across All Pages
 // =========================================================
 function renderHeader() {
   const nameEl = document.getElementById("userName");
@@ -914,7 +915,7 @@ function renderAll() {
 }
 
 // =========================================================
-// 8. Public Verified Payouts (Transparency & Proof)
+// 9. Public Verified Payouts (Transparency & Proof)
 // =========================================================
 function loadPublicPayoutsData() {
   db.ref("withdraws").limitToLast(40).on("value", (snap) => {
@@ -985,11 +986,11 @@ function renderPublicPayoutsUI() {
 }
 
 // =========================================================
-// 9. Daily Bonus & Optional Ad Tasks
+// 10. Daily Bonus & Optional Ad Tasks
 // =========================================================
 async function claimDailyBonus() {
   haptic("medium");
-  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Loading, please wait...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Syncing, please wait...");
 
   const serverNow = getServerNow();
   const hoursPassed = (serverNow - (userData.lastDailyClaim || 0)) / (1000 * 60 * 60);
@@ -1203,10 +1204,9 @@ function initAdsgramTaskWidget() {
 }
 
 // =========================================================
-// 10. Lucky Spin Wheel (Canvas + Atomic TON Rewards)
+// 11. Lucky Spin Wheel (Canvas + Atomic TON Rewards)
 // =========================================================
-function drawSpinWheel() {
-  const canvas = document.getElementById("spinWheelCanvas");
+function drawWheelOnCanvas(canvas) {
   if (!canvas || SPIN_SEGMENTS.length === 0) return;
   const ctx = canvas.getContext("2d");
 
@@ -1253,6 +1253,11 @@ function drawSpinWheel() {
   }
 }
 
+function drawSpinWheel() {
+  drawWheelOnCanvas(document.getElementById("spinWheelCanvas"));
+  drawWheelOnCanvas(document.getElementById("loaderSpinWheelCanvas"));
+}
+
 function pickWeightedSegmentIndex() {
   const totalWeight = SPIN_SEGMENTS.reduce((sum, seg) => sum + Number(seg.weight || 0), 0);
   let rand = Math.random() * totalWeight;
@@ -1265,7 +1270,7 @@ function pickWeightedSegmentIndex() {
 
 async function spinWheel() {
   haptic("medium");
-  if (!isFirebaseLoaded || !userRef) return showToast("Loading, please wait...");
+  if (!isFirebaseLoaded || !userRef) return showToast("Syncing, please wait...");
   if (isSpinning) return;
 
   if ((userData.spins || 0) <= 0) {
@@ -1359,7 +1364,7 @@ async function spinWheel() {
 }
 
 // =========================================================
-// 11. Live Leaderboard Logic
+// 12. Live Leaderboard Logic
 // =========================================================
 function loadLeaderboardData() {
   const listEl = document.getElementById("leaderboardList");
@@ -1403,7 +1408,7 @@ function renderLeaderboardUI() {
 
   if (cachedLeaderboardUsers.length === 0) {
     podiumEl.innerHTML = "";
-    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px 0;">No leaderboard data available yet.</p>`;
+    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px 0;">Loading rankings...</p>`;
     return;
   }
 
@@ -1493,7 +1498,7 @@ function renderLeaderboardUI() {
 }
 
 // =========================================================
-// 12. Referral Functions
+// 13. Referral Functions
 // =========================================================
 function copyReferLink() {
   haptic();
@@ -1541,7 +1546,7 @@ function shareReferLink() {
 }
 
 // =========================================================
-// 13. TON Connect + Manual Address + Direct TON Withdraw
+// 14. TON Connect + Manual Address + Direct TON Withdraw
 // =========================================================
 function isValidTonAddress(addr) {
   return /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/.test(String(addr || "").trim());
@@ -1617,7 +1622,7 @@ async function submitWithdraw(e) {
   e.preventDefault();
   haptic("medium");
 
-  if (!isFirebaseLoaded || !isConfigLoaded || !userRef) return showToast("Loading data, please wait...");
+  if (!isFirebaseLoaded || !isConfigLoaded || !userRef) return showToast("Syncing data, please wait...");
   if (isWithdrawing) return;
 
   const tonAddr = (userData.tonAddress || "").trim();
@@ -1697,7 +1702,7 @@ async function submitWithdraw(e) {
 }
 
 // =========================================================
-// 14. App Bootstrap
+// 15. App Bootstrap
 // =========================================================
 document.addEventListener("DOMContentLoaded", async () => {
   injectDynamicStylesAndLoader();
@@ -1709,6 +1714,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
     return;
   }
+
+  // Render cached UI immediately during internal page transitions (no flicker)
+  hydrateUiFromSessionCache();
+  drawSpinWheel();
+  renderAll();
 
   await initFirebaseConfigListener();
   if (!CONFIG.maintenanceMode) {
