@@ -65,70 +65,146 @@ let SPIN_SEGMENTS = [...DEFAULT_SPIN_SEGMENTS];
 let isConfigLoaded = false;
 
 // =========================================================
-// 3. Spin Loader & Visual Enhancements Injection
+// 3. Full-Screen Big Spin Wheel Loader & Visual Enhancements
 // =========================================================
+const loaderStartTime = Date.now();
+let loaderHideScheduled = false;
+
 function injectDynamicStylesAndLoader() {
   if (!document.getElementById("dynamicEnhancementStyles")) {
     const style = document.createElement("style");
     style.id = "dynamicEnhancementStyles";
     style.textContent = `
-      /* App Spin Loader Overlay */
+      /* Full-Screen Big Spin Loader Overlay */
       #appSpinLoader {
         position: fixed;
         inset: 0;
-        background: radial-gradient(circle at center, #111c33 0%, #070b14 100%);
+        width: 100vw;
+        height: 100vh;
+        background: radial-gradient(circle at center, #162447 0%, #090e1a 68%, #04070e 100%);
         z-index: 99999;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 16px;
-        transition: opacity 0.35s ease, visibility 0.35s ease;
+        padding: 24px;
+        gap: 22px;
+        transition: opacity 0.4s ease, visibility 0.4s ease, transform 0.4s ease;
       }
       #appSpinLoader.hidden {
         opacity: 0;
         visibility: hidden;
+        transform: scale(1.04);
         pointer-events: none;
       }
-      .spin-loader-ring {
+      .big-wheel-loader-stage {
         position: relative;
-        width: 72px;
-        height: 72px;
-        border-radius: 50%;
-        background: conic-gradient(from 0deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #38bdf8);
-        padding: 4px;
-        animation: appLoaderRotate 1s linear infinite;
-        box-shadow: 0 0 28px rgba(56, 189, 248, 0.4);
-      }
-      .spin-loader-inner {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        background: #0b1120;
+        width: min(68vw, 260px);
+        height: min(68vw, 260px);
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 24px;
+      }
+      .big-wheel-loader-glow {
+        position: absolute;
+        inset: -16px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.35), rgba(139, 92, 246, 0.18) 55%, transparent 72%);
+        filter: blur(12px);
+        animation: loaderPulse 1.6s ease-in-out infinite;
+        pointer-events: none;
+      }
+      .big-wheel-loader-pointer {
+        position: absolute;
+        top: -14px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 15px solid transparent;
+        border-right: 15px solid transparent;
+        border-top: 30px solid #fbbf24;
+        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.75));
+        z-index: 5;
+      }
+      .big-wheel-loader-outer {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        padding: 10px;
+        background: conic-gradient(from 0deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #10b981, #38bdf8);
+        box-shadow: 0 0 36px rgba(56, 189, 248, 0.42), inset 0 0 12px rgba(0, 0, 0, 0.65);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+      .big-wheel-loader-spinner {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        position: relative;
+        background:
+          repeating-conic-gradient(
+            from -22.5deg,
+            rgba(9, 14, 26, 0.92) 0deg 2.2deg,
+            transparent 2.2deg 45deg
+          ),
+          conic-gradient(
+            from -22.5deg,
+            #2563eb 0deg 45deg,
+            #7c3aed 45deg 90deg,
+            #059669 90deg 135deg,
+            #0284c7 135deg 180deg,
+            #d97706 180deg 225deg,
+            #db2777 225deg 270deg,
+            #4f46e5 270deg 315deg,
+            #0ea5e9 315deg 360deg
+          );
+        box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.55);
+        animation: appLoaderRotate 1.2s linear infinite;
+        will-change: transform;
+      }
+      .big-wheel-loader-hub {
+        position: absolute;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #fde047, #f59e0b, #b45309);
+        border: 4px solid #090e1a;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        color: #1e1402;
+        z-index: 4;
       }
       .spin-loader-title {
-        font-size: 16px;
-        font-weight: 700;
-        background: linear-gradient(90deg, #38bdf8, #a78bfa, #fbbf24);
+        font-size: 20px;
+        font-weight: 800;
+        background: linear-gradient(90deg, #38bdf8, #c084fc, #fbbf24, #38bdf8);
+        background-size: 200% auto;
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
+        animation: gradientFlow 3s linear infinite;
         letter-spacing: 0.4px;
+        text-align: center;
       }
       .spin-loader-sub {
-        font-size: 12px;
-        color: #94a3b8;
-        animation: loaderPulse 1.4s ease-in-out infinite;
+        font-size: 13px;
+        color: #cbd5e1;
+        animation: loaderPulse 1.3s ease-in-out infinite;
+        text-align: center;
       }
       @keyframes appLoaderRotate {
         0% { transform: rotate(0deg); }
         100% { transform: rotate(360deg); }
       }
       @keyframes loaderPulse {
-        0%, 100% { opacity: 0.55; }
+        0%, 100% { opacity: 0.6; }
         50% { opacity: 1; }
       }
 
@@ -136,17 +212,6 @@ function injectDynamicStylesAndLoader() {
       .task-left {
         min-width: 0;
         overflow: hidden;
-      }
-      .task-text-wrap {
-        min-width: 0;
-        overflow: hidden;
-        flex: 1;
-      }
-      .task-title-marquee,
-      .task-desc-marquee {
-        display: inline-block;
-        white-space: nowrap;
-        will-change: transform;
       }
       .task-title {
         background: linear-gradient(90deg, #f8fafc, #7dd3fc, #c4b5fd, #f8fafc);
@@ -198,34 +263,53 @@ function injectDynamicStylesAndLoader() {
     const loader = document.createElement("div");
     loader.id = "appSpinLoader";
     loader.innerHTML = `
-      <div class="spin-loader-ring">
-        <div class="spin-loader-inner">🎡</div>
+      <div class="big-wheel-loader-stage">
+        <div class="big-wheel-loader-glow"></div>
+        <div class="big-wheel-loader-pointer"></div>
+        <div class="big-wheel-loader-outer">
+          <div class="big-wheel-loader-spinner"></div>
+          <div class="big-wheel-loader-hub">TON</div>
+        </div>
       </div>
-      <div class="spin-loader-title">Loading Mini App...</div>
-      <div class="spin-loader-sub">Syncing your wallet & rewards</div>
+      <div>
+        <div class="spin-loader-title">SpinTON Mini App</div>
+        <div class="spin-loader-sub" style="margin-top:6px;">Loading your Lucky Wheel & Rewards...</div>
+      </div>
     `;
     document.body.appendChild(loader);
   }
 }
 
-function hideSpinLoader() {
+function hideSpinLoader(immediate = false) {
   const loader = document.getElementById("appSpinLoader");
   if (!loader || loader.classList.contains("hidden")) return;
-  loader.classList.add("hidden");
+
+  const minDisplayMs = immediate ? 0 : 900;
+  const elapsed = Date.now() - loaderStartTime;
+  const waitMs = Math.max(0, minDisplayMs - elapsed);
+
+  if (loaderHideScheduled && !immediate) return;
+  loaderHideScheduled = true;
+
   setTimeout(() => {
-    if (loader.parentNode) loader.parentNode.removeChild(loader);
-  }, 400);
+    const el = document.getElementById("appSpinLoader");
+    if (!el) return;
+    el.classList.add("hidden");
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 420);
+  }, waitMs);
 }
 
-// Show Spin Loader immediately when DOM is ready
+// Show Full-Screen Big Spin Loader immediately
 if (document.body) {
   injectDynamicStylesAndLoader();
 } else {
   document.addEventListener("DOMContentLoaded", injectDynamicStylesAndLoader);
 }
 
-// Safety fallback so loader never gets stuck
-setTimeout(hideSpinLoader, 7500);
+// Safety fallback so loader never stays stuck
+setTimeout(() => hideSpinLoader(true), 8000);
 
 // =========================================================
 // 4. Telegram WebApp & Real User Verification
@@ -235,8 +319,8 @@ if (tg) {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor("#0b1120");
-    tg.setBackgroundColor("#0b1120");
+    tg.setHeaderColor("#090e1a");
+    tg.setBackgroundColor("#090e1a");
   } catch (e) {}
 }
 
@@ -349,7 +433,7 @@ function maskUserId(uid) {
 }
 
 function renderBlockedScreen(title, message) {
-  hideSpinLoader();
+  hideSpinLoader(true);
   const main = document.querySelector("main.container");
   const nav = document.querySelector("nav.bottom-nav");
   if (nav) nav.style.display = "none";
@@ -854,7 +938,6 @@ function renderPublicPayoutsUI() {
   const container = document.querySelector("main.container");
   const withdrawHistEl = document.getElementById("withdrawHistoryList");
 
-  // Automatically create a Verified Community Payouts card on withdraw page if not in HTML yet
   if (!listEl && withdrawHistEl && container) {
     const card = document.createElement("div");
     card.className = "card";
@@ -1633,6 +1716,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     loadLeaderboardData();
     loadPublicPayoutsData();
   } else {
-    hideSpinLoader();
+    hideSpinLoader(true);
   }
 });
