@@ -1,5 +1,5 @@
 // =========================================================
-// ১. Firebase ইনিশিয়ালাইজেশন
+// 1. Firebase Initialization
 // =========================================================
 const firebaseConfig = {
   apiKey: "AIzaSyBR9cx11EjwDzoCshY_8_j-pBix_brYA50",
@@ -15,16 +15,16 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 // =========================================================
-// ২. ডায়নামিক কনফিগারেশন (Firebase `config` নোড থেকে লোড হবে)
+// 2. Dynamic Configuration (Synced from Firebase `config`)
 // =========================================================
 const DEFAULT_SPIN_SEGMENTS = [
   { label: "0.001 TON",  type: "ton",  value: 0.001,  weight: 30, color: "#1d4ed8" },
-  { label: "0.005 TON",  type: "ton",  value: 0.005,  weight: 10, color: "#7c3aed" },
-  { label: "+2 স্পিন",    type: "spin", value: 2,      weight: 18, color: "#059669" },
+  { label: "0.004 TON",  type: "ton",  value: 0.004,  weight: 10, color: "#7c3aed" },
+  { label: "+2 Spins",   type: "spin", value: 2,      weight: 18, color: "#059669" },
   { label: "0.002 TON",  type: "ton",  value: 0.002,  weight: 22, color: "#0284c7" },
-  { label: "0.010 TON",  type: "ton",  value: 0.010,  weight: 4,  color: "#d97706" },
+  { label: "0.008 TON",  type: "ton",  value: 0.008,  weight: 4,  color: "#d97706" },
   { label: "0.0005 TON", type: "ton",  value: 0.0005, weight: 11, color: "#334155" },
-  { label: "0.025 TON",  type: "ton",  value: 0.025,  weight: 2,  color: "#db2777" },
+  { label: "0.015 TON",  type: "ton",  value: 0.015,  weight: 2,  color: "#db2777" },
   { label: "0.003 TON",  type: "ton",  value: 0.003,  weight: 3,  color: "#4f46e5" }
 ];
 
@@ -36,20 +36,21 @@ const DEFAULT_CONFIG = {
   adsterraDirectLink: "",
   adsterraBannerKey: "",
   telegramChannelUrl: "",
+  payoutChannelUrl: "",
   tonConnectManifestUrl: "",
-  noticeText: "নিচের টাস্কগুলো সম্পন্ন করে ফ্রি স্পিন অর্জন করুন। এরপর স্পিন পেজ থেকে হুইল ঘুরিয়ে সরাসরি TON জিতে উইথড্র নিন!",
+  noticeText: "Claim free daily check-in spins, play the Lucky Wheel to win TON rewards, and watch optional bonus ads for extra spins!",
   maintenanceMode: false,
-  maintenanceMessage: "সিস্টেম আপডেটের কাজ চলছে। কিছুক্ষণ পর আবার চেষ্টা করুন।",
-  welcomeSpins: 2,
+  maintenanceMessage: "Scheduled maintenance is currently in progress. Please check back shortly.",
+  welcomeSpins: 3,
   minWithdrawTon: 0.05,
   rewardSpins: {
-    dailyBonus: 3,
-    adsgram: 2,
-    adsgramTask: 4,
-    monetag: 2,
+    dailyBonus: 2,
+    adsgram: 1,
+    adsgramTask: 2,
+    monetag: 1,
     adsterra: 1,
-    tgChannel: 5,
-    referBonus: 5
+    tgChannel: 3,
+    referBonus: 3
   },
   limits: {
     adsgram: 20,
@@ -64,7 +65,170 @@ let SPIN_SEGMENTS = [...DEFAULT_SPIN_SEGMENTS];
 let isConfigLoaded = false;
 
 // =========================================================
-// ৩. টেলিগ্রাম WebApp ও রিয়েল ইউজার যাচাই (কোনো Demo নেই)
+// 3. Spin Loader & Visual Enhancements Injection
+// =========================================================
+function injectDynamicStylesAndLoader() {
+  if (!document.getElementById("dynamicEnhancementStyles")) {
+    const style = document.createElement("style");
+    style.id = "dynamicEnhancementStyles";
+    style.textContent = `
+      /* App Spin Loader Overlay */
+      #appSpinLoader {
+        position: fixed;
+        inset: 0;
+        background: radial-gradient(circle at center, #111c33 0%, #070b14 100%);
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        transition: opacity 0.35s ease, visibility 0.35s ease;
+      }
+      #appSpinLoader.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .spin-loader-ring {
+        position: relative;
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #38bdf8);
+        padding: 4px;
+        animation: appLoaderRotate 1s linear infinite;
+        box-shadow: 0 0 28px rgba(56, 189, 248, 0.4);
+      }
+      .spin-loader-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: #0b1120;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+      }
+      .spin-loader-title {
+        font-size: 16px;
+        font-weight: 700;
+        background: linear-gradient(90deg, #38bdf8, #a78bfa, #fbbf24);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        letter-spacing: 0.4px;
+      }
+      .spin-loader-sub {
+        font-size: 12px;
+        color: #94a3b8;
+        animation: loaderPulse 1.4s ease-in-out infinite;
+      }
+      @keyframes appLoaderRotate {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      @keyframes loaderPulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+
+      /* Smooth Moving Text for Tasks & Notice */
+      .task-left {
+        min-width: 0;
+        overflow: hidden;
+      }
+      .task-text-wrap {
+        min-width: 0;
+        overflow: hidden;
+        flex: 1;
+      }
+      .task-title-marquee,
+      .task-desc-marquee {
+        display: inline-block;
+        white-space: nowrap;
+        will-change: transform;
+      }
+      .task-title {
+        background: linear-gradient(90deg, #f8fafc, #7dd3fc, #c4b5fd, #f8fafc);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradientFlow 4s linear infinite, gentleSlideText 5s ease-in-out infinite alternate;
+      }
+      .task-desc {
+        color: #cbd5e1;
+        animation: gentleSlideText 6s ease-in-out infinite alternate-reverse;
+      }
+      .task-badge {
+        background: linear-gradient(90deg, #fbbf24, #34d399);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-weight: 700;
+      }
+      .notice-marquee-wrap {
+        overflow: hidden;
+        white-space: nowrap;
+        width: 100%;
+      }
+      .notice-marquee-track {
+        display: inline-block;
+        padding-left: 100%;
+        animation: noticeTicker 18s linear infinite;
+      }
+      .notice-marquee-wrap:hover .notice-marquee-track {
+        animation-play-state: paused;
+      }
+      @keyframes noticeTicker {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-100%); }
+      }
+      @keyframes gentleSlideText {
+        0% { transform: translateX(0px); }
+        100% { transform: translateX(8px); }
+      }
+      @keyframes gradientFlow {
+        0% { background-position: 0% center; }
+        100% { background-position: 200% center; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  if (!document.getElementById("appSpinLoader") && document.body) {
+    const loader = document.createElement("div");
+    loader.id = "appSpinLoader";
+    loader.innerHTML = `
+      <div class="spin-loader-ring">
+        <div class="spin-loader-inner">🎡</div>
+      </div>
+      <div class="spin-loader-title">Loading Mini App...</div>
+      <div class="spin-loader-sub">Syncing your wallet & rewards</div>
+    `;
+    document.body.appendChild(loader);
+  }
+}
+
+function hideSpinLoader() {
+  const loader = document.getElementById("appSpinLoader");
+  if (!loader || loader.classList.contains("hidden")) return;
+  loader.classList.add("hidden");
+  setTimeout(() => {
+    if (loader.parentNode) loader.parentNode.removeChild(loader);
+  }, 400);
+}
+
+// Show Spin Loader immediately when DOM is ready
+if (document.body) {
+  injectDynamicStylesAndLoader();
+} else {
+  document.addEventListener("DOMContentLoaded", injectDynamicStylesAndLoader);
+}
+
+// Safety fallback so loader never gets stuck
+setTimeout(hideSpinLoader, 7500);
+
+// =========================================================
+// 4. Telegram WebApp & Real User Verification
 // =========================================================
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 if (tg) {
@@ -92,9 +256,9 @@ function getServerNow() {
   return Date.now() + serverTimeOffset;
 }
 
-function getBangladeshDateStr() {
+function getUtcDateStr() {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Dhaka",
+    timeZone: "UTC",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
@@ -105,9 +269,19 @@ function roundTon(num) {
   return Math.round((Number(num || 0) + Number.EPSILON) * 10000) / 10000;
 }
 
+function hasNonLatinScript(str) {
+  return /[\u0980-\u09FF]/.test(String(str || ""));
+}
+
+function sanitizeEnglishText(str, fallback) {
+  const txt = String(str || "").trim();
+  if (!txt || hasNonLatinScript(txt)) return fallback;
+  return txt;
+}
+
 let userData = {
   id: USER_ID || "",
-  name: tgUser ? ([tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || "Telegram User") : "",
+  name: tgUser ? ([tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || "Telegram Player") : "",
   username: tgUser?.username || "",
   photoUrl: tgUser?.photo_url || "",
   spins: 0,
@@ -119,7 +293,7 @@ let userData = {
   referredBy: null,
   isBanned: false,
   lastDailyClaim: 0,
-  lastResetDate: getBangladeshDateStr(),
+  lastResetDate: getUtcDateStr(),
   dailyCounts: { adsgram: 0, monetag: 0, adsterra: 0 },
   completedSocial: {},
   tonAddress: "",
@@ -135,6 +309,7 @@ let isAdsterraRunning = false;
 let currentWheelDeg = 0;
 let activeLeaderboardTab = "ton";
 let cachedLeaderboardUsers = [];
+let cachedPublicPayouts = [];
 let adsgramController = null;
 let loadedMonetagZone = "";
 let loadedBannerKey = "";
@@ -163,11 +338,18 @@ function escapeHtml(str) {
 }
 
 function shortenAddress(addr) {
-  if (!addr || addr.length < 14) return addr;
+  if (!addr || addr.length < 14) return addr || "--";
   return `${addr.slice(0, 6)}...${addr.slice(-6)}`;
 }
 
+function maskUserId(uid) {
+  const s = String(uid || "");
+  if (s.length <= 4) return "User";
+  return `ID ${s.slice(0, 2)}***${s.slice(-2)}`;
+}
+
 function renderBlockedScreen(title, message) {
+  hideSpinLoader();
   const main = document.querySelector("main.container");
   const nav = document.querySelector("nav.bottom-nav");
   if (nav) nav.style.display = "none";
@@ -183,7 +365,7 @@ function renderBlockedScreen(title, message) {
 }
 
 // =========================================================
-// ৪. Firebase থেকে Config লোড ও লাইভ আপডেট
+// 5. Load & Listen to Firebase Config
 // =========================================================
 function applyFirebaseConfig(remote) {
   if (!remote || typeof remote !== "object") return;
@@ -191,6 +373,8 @@ function applyFirebaseConfig(remote) {
   CONFIG = {
     ...DEFAULT_CONFIG,
     ...remote,
+    noticeText: sanitizeEnglishText(remote.noticeText, DEFAULT_CONFIG.noticeText),
+    maintenanceMessage: sanitizeEnglishText(remote.maintenanceMessage, DEFAULT_CONFIG.maintenanceMessage),
     rewardSpins: {
       ...DEFAULT_CONFIG.rewardSpins,
       ...(remote.rewardSpins || {})
@@ -201,19 +385,30 @@ function applyFirebaseConfig(remote) {
     }
   };
 
+  let rawSegments = [];
   if (Array.isArray(remote.spinSegments) && remote.spinSegments.length > 0) {
-    SPIN_SEGMENTS = remote.spinSegments.filter(s => s && s.label && Number(s.weight) > 0);
+    rawSegments = remote.spinSegments;
   } else if (remote.spinSegments && typeof remote.spinSegments === "object") {
-    const segList = Object.values(remote.spinSegments).filter(s => s && s.label && Number(s.weight) > 0);
-    if (segList.length > 0) SPIN_SEGMENTS = segList;
-  } else {
-    SPIN_SEGMENTS = [...DEFAULT_SPIN_SEGMENTS];
+    rawSegments = Object.values(remote.spinSegments);
   }
 
+  const validSegments = rawSegments
+    .filter(s => s && s.label && Number(s.weight) > 0)
+    .map(s => {
+      if (hasNonLatinScript(s.label)) {
+        return {
+          ...s,
+          label: s.type === "spin" ? `+${Number(s.value || 1)} Spins` : `${Number(s.value || 0.001)} TON`
+        };
+      }
+      return s;
+    });
+
+  SPIN_SEGMENTS = validSegments.length > 0 ? validSegments : [...DEFAULT_SPIN_SEGMENTS];
   isConfigLoaded = true;
 
   if (CONFIG.maintenanceMode) {
-    renderBlockedScreen("মেইনটেন্যান্স চলছে", CONFIG.maintenanceMessage);
+    renderBlockedScreen("Under Maintenance", CONFIG.maintenanceMessage);
     return;
   }
 
@@ -235,7 +430,6 @@ function initFirebaseConfigListener() {
       if (snap.exists()) {
         applyFirebaseConfig(snap.val());
       } else {
-        // প্রথমবার Firebase খালি থাকলে ডিফল্ট স্ট্রাকচার তৈরি করার চেষ্টা করবে
         try {
           await configRef.set(DEFAULT_CONFIG);
         } catch (e) {}
@@ -258,13 +452,13 @@ function initFirebaseConfigListener() {
 }
 
 // =========================================================
-// ৫. Firebase ইউজার সিঙ্ক ও রেফারেল সিস্টেম
+// 6. Firebase User Sync & Referral System
 // =========================================================
 async function initUserInFirebase() {
   if (!USER_ID || !userRef) return;
 
   try {
-    const todayStr = getBangladeshDateStr();
+    const todayStr = getUtcDateStr();
     const snapshot = await userRef.once("value");
 
     if (!snapshot.exists()) {
@@ -289,7 +483,6 @@ async function initUserInFirebase() {
 
       await userRef.set(newUser);
 
-      // রেফারারকে অ্যাটমিকভাবে স্পিন বোনাস দেওয়া
       if (referrerId) {
         const bonusSpins = Number(CONFIG.rewardSpins.referBonus || 0);
         const referrerRef = db.ref(`users/${referrerId}`);
@@ -336,11 +529,12 @@ async function initUserInFirebase() {
           withdrawHistory: val.withdrawHistory || {}
         };
         isFirebaseLoaded = true;
+        hideSpinLoader();
 
         if (userData.isBanned) {
           renderBlockedScreen(
-            "অ্যাকাউন্ট সাসপেন্ডেড",
-            "নিয়ম ভঙ্গের কারণে আপনার অ্যাকাউন্টটি ব্লক করা হয়েছে। বিস্তারিত জানতে অ্যাডমিনের সাথে যোগাযোগ করুন।"
+            "Account Suspended",
+            "Your account has been suspended due to a violation of our terms. Please contact support for details."
           );
           return;
         }
@@ -352,13 +546,14 @@ async function initUserInFirebase() {
     });
   } catch (err) {
     console.error("Firebase Sync Error:", err);
-    showToast("❌ সার্ভারের সাথে সংযোগ সমস্যা!");
+    hideSpinLoader();
+    showToast("❌ Connection error. Please try again.");
   }
 }
 
 async function addSpins(spinCount, extraUpdates = {}) {
-  if (!isFirebaseLoaded || !userRef) return showToast("অনুগ্রহ করে একটু অপেক্ষা করুন...");
-  if (userData.isBanned) return showToast("❌ আপনার অ্যাকাউন্ট ব্লক করা হয়েছে।");
+  if (!isFirebaseLoaded || !userRef) return showToast("Please wait, loading your data...");
+  if (userData.isBanned) return showToast("❌ Your account is suspended.");
 
   try {
     await userRef.child("spins").transaction(s => (s || 0) + Number(spinCount));
@@ -366,12 +561,12 @@ async function addSpins(spinCount, extraUpdates = {}) {
       await userRef.update(extraUpdates);
     }
   } catch (e) {
-    showToast("❌ ডাটা সেভ করা যায়নি!");
+    showToast("❌ Failed to save reward data.");
   }
 }
 
 // =========================================================
-// ৬. সব পেজের ডাটা রেন্ডার করা
+// 7. Render UI Across All Pages
 // =========================================================
 function renderHeader() {
   const nameEl = document.getElementById("userName");
@@ -380,7 +575,7 @@ function renderHeader() {
   const spinsEl = document.getElementById("headerSpins");
   const tonEl = document.getElementById("headerTon");
 
-  if (nameEl) nameEl.innerText = userData.name || "Telegram User";
+  if (nameEl) nameEl.innerText = userData.name || "Telegram Player";
   if (idEl) idEl.innerText = `ID: ${USER_ID || "--"}`;
   if (spinsEl) spinsEl.innerText = userData.spins || 0;
   if (tonEl) tonEl.innerText = roundTon(userData.tonBalance).toFixed(4);
@@ -427,12 +622,20 @@ function renderHomePage() {
 
   const noticeBox = document.querySelector(".notice-box");
   if (noticeBox && CONFIG.noticeText) {
-    noticeBox.innerHTML = `📢 <strong>নোটিশ:</strong> ${escapeHtml(CONFIG.noticeText)}`;
+    noticeBox.innerHTML = `
+      <div class="notice-marquee-wrap">
+        <div class="notice-marquee-track">
+          📢 <strong>Announcement:</strong> ${escapeHtml(CONFIG.noticeText)}
+        </div>
+      </div>
+    `;
   }
 
   homeTon.innerText = roundTon(userData.tonBalance).toFixed(4);
   document.getElementById("homeSpins").innerText = userData.spins || 0;
-  document.getElementById("dailyBonusRewardText").innerText = `+${CONFIG.rewardSpins.dailyBonus} স্পিন`;
+
+  const dailyReward = Number(CONFIG.rewardSpins.dailyBonus || 0);
+  document.getElementById("dailyBonusRewardText").innerText = `+${dailyReward} Spin${dailyReward !== 1 ? "s" : ""}`;
 
   const adsToday = userData.dailyCounts.adsgram + userData.dailyCounts.monetag + userData.dailyCounts.adsterra;
   document.getElementById("statAdsToday").innerText = adsToday;
@@ -442,36 +645,40 @@ function renderHomePage() {
   const hoursPassed = (getServerNow() - (userData.lastDailyClaim || 0)) / (1000 * 60 * 60);
   if (userData.lastDailyClaim > 0 && hoursPassed < 24) {
     dailyBtn.disabled = true;
-    dailyBtn.innerText = "আজকের ডেইলি স্পিন নেওয়া হয়েছে ✓";
+    dailyBtn.innerText = "Daily Bonus Claimed Today ✓";
   } else {
     dailyBtn.disabled = false;
-    dailyBtn.innerText = "ডেইলি স্পিন ক্লেইম করুন";
+    dailyBtn.innerText = "Claim Daily Free Spins";
   }
 
-  // টাস্ক কাউন্টার ও লিমিট (Firebase থেকে)
   const adsgramCountEl = document.getElementById("adsgramCount");
   if (adsgramCountEl) {
+    const agReward = Number(CONFIG.rewardSpins.adsgram || 0);
+    const mnReward = Number(CONFIG.rewardSpins.monetag || 0);
+    const asReward = Number(CONFIG.rewardSpins.adsterra || 0);
+    const agTaskReward = Number(CONFIG.rewardSpins.adsgramTask || 0);
+    const tgReward = Number(CONFIG.rewardSpins.tgChannel || 0);
+
     adsgramCountEl.innerText = userData.dailyCounts.adsgram;
     document.getElementById("adsgramLimit").innerText = CONFIG.limits.adsgram;
-    document.getElementById("adsgramRewardText").innerText = `+${CONFIG.rewardSpins.adsgram} স্পিন / অ্যাড`;
+    document.getElementById("adsgramRewardText").innerText = `Optional Ad • +${agReward} Spin${agReward !== 1 ? "s" : ""}`;
 
     document.getElementById("monetagCount").innerText = userData.dailyCounts.monetag;
     document.getElementById("monetagLimit").innerText = CONFIG.limits.monetag;
-    document.getElementById("monetagRewardText").innerText = `+${CONFIG.rewardSpins.monetag} স্পিন / অ্যাড`;
+    document.getElementById("monetagRewardText").innerText = `Optional Ad • +${mnReward} Spin${mnReward !== 1 ? "s" : ""}`;
 
     document.getElementById("adsterraCount").innerText = userData.dailyCounts.adsterra;
     document.getElementById("adsterraLimit").innerText = CONFIG.limits.adsterra;
-    document.getElementById("adsterraRewardText").innerText = `+${CONFIG.rewardSpins.adsterra} স্পিন / ভিজিট`;
+    document.getElementById("adsterraRewardText").innerText = `Optional Visit • +${asReward} Spin${asReward !== 1 ? "s" : ""}`;
 
-    document.getElementById("adsgramTaskRewardText").innerText = `+${CONFIG.rewardSpins.adsgramTask} স্পিন`;
-    document.getElementById("tgJoinRewardText").innerText = `+${CONFIG.rewardSpins.tgChannel} স্পিন (একবার)`;
+    document.getElementById("adsgramTaskRewardText").innerText = `+${agTaskReward} Spin${agTaskReward !== 1 ? "s" : ""}`;
+    document.getElementById("tgJoinRewardText").innerText = `+${tgReward} Spin${tgReward !== 1 ? "s" : ""} (One-time)`;
 
-    // Adsgram Task কার্ডের বর্ণনা ও ভিজিবিলিটি
     const taskWidget = document.getElementById("adsgramTaskWidget");
     if (taskWidget && taskWidget.parentElement) {
       const descP = taskWidget.parentElement.querySelector("p");
       if (descP) {
-        descP.innerText = "স্পন্সর টাস্কটি সম্পন্ন করে সাথে সাথে ফ্রি স্পিন বোনাস বুঝে নিন।";
+        descP.innerText = "Complete this optional sponsor task to earn instant bonus spins.";
       }
       if (!CONFIG.adsgramTaskBlockId) {
         taskWidget.parentElement.style.display = "none";
@@ -484,10 +691,10 @@ function renderHomePage() {
     if (btnTg) {
       if (userData.completedSocial["tg_channel"]) {
         btnTg.disabled = true;
-        btnTg.innerText = "সম্পন্ন ✓";
+        btnTg.innerText = "Completed ✓";
       } else {
         btnTg.disabled = false;
-        btnTg.innerText = "জয়েন";
+        btnTg.innerText = "Join";
       }
     }
   }
@@ -505,11 +712,11 @@ function renderSpinPage() {
   if (!isSpinning) {
     if ((userData.spins || 0) <= 0) {
       btnSpin.disabled = true;
-      btnSpin.innerText = "স্পিন শেষ! টাস্ক করে স্পিন নিন";
+      btnSpin.innerText = "No Spins Left • Earn Free Spins";
       if (btnNeed) btnNeed.style.display = "flex";
     } else {
       btnSpin.disabled = false;
-      btnSpin.innerText = "🎡 স্পিন করুন (১ স্পিন খরচ)";
+      btnSpin.innerText = "🎡 Spin Wheel (1 Spin)";
       if (btnNeed) btnNeed.style.display = "none";
     }
   }
@@ -524,11 +731,11 @@ function renderSpinPage() {
           <strong>🎡 ${escapeHtml(item.label)}</strong><br>
           <small style="color:var(--text-muted);">${escapeHtml(item.timeStr || "")}</small>
         </div>
-        <span class="status-paid">জিতেছেন</span>
+        <span class="status-paid">Won</span>
       </div>
     `).join("");
   } else {
-    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px 0;">এখনো কোনো স্পিন করা হয়নি।</p>`;
+    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px 0;">No spins recorded yet. Spin the wheel above to win!</p>`;
   }
 }
 
@@ -536,14 +743,15 @@ function renderReferPage() {
   const referLinkBox = document.getElementById("referLinkBox");
   if (!referLinkBox) return;
 
-  document.getElementById("referBonusText").innerText = `+${CONFIG.rewardSpins.referBonus} স্পিন`;
+  const refBonus = Number(CONFIG.rewardSpins.referBonus || 0);
+  document.getElementById("referBonusText").innerText = `+${refBonus} Spin${refBonus !== 1 ? "s" : ""}`;
   document.getElementById("referCount").innerText = userData.referCount || 0;
 
   const botUsername = (CONFIG.botUsername || "").replace(/^@/, "").trim();
   if (botUsername && USER_ID) {
     referLinkBox.innerText = `https://t.me/${botUsername}?startapp=ref_${USER_ID}`;
   } else {
-    referLinkBox.innerText = "রেফারেল লিংক লোড হচ্ছে...";
+    referLinkBox.innerText = "Loading your referral link...";
   }
 }
 
@@ -555,7 +763,7 @@ function renderWithdrawPage() {
   const ton = roundTon(userData.tonBalance);
 
   document.getElementById("withdrawTon").innerText = ton.toFixed(4);
-  document.getElementById("minWithdrawText").innerText = `মিনিমাম উইথড্র: ${minWithdraw.toFixed(4)} TON`;
+  document.getElementById("minWithdrawText").innerText = `Minimum Withdrawal: ${minWithdraw.toFixed(4)} TON`;
   document.getElementById("minWithdrawInputLabel").innerText = minWithdraw;
 
   const withdrawInput = document.getElementById("withdrawAmount");
@@ -573,15 +781,15 @@ function renderWithdrawPage() {
     walletDisplay.innerText = userData.tonAddress;
     walletDisplay.style.color = "#34d399";
     walletBadge.classList.add("connected");
-    walletBadge.innerText = userData.walletType === "tonconnect" ? "TON Connect ✓" : "সেট-আপ সম্পন্ন ✓";
+    walletBadge.innerText = userData.walletType === "tonconnect" ? "TON Connect ✓" : "Wallet Saved ✓";
     if (manualInput && !manualInput.value && userData.walletType === "manual") {
       manualInput.value = userData.tonAddress;
     }
   } else {
-    walletDisplay.innerText = "কোনো TON ওয়ালেট যুক্ত করা হয়নি";
+    walletDisplay.innerText = "No TON wallet connected yet";
     walletDisplay.style.color = "#94a3b8";
     walletBadge.classList.remove("connected");
-    walletBadge.innerText = "সেট নেই";
+    walletBadge.innerText = "Not Set";
   }
 
   const historyArray = Object.values(userData.withdrawHistory || {});
@@ -604,8 +812,10 @@ function renderWithdrawPage() {
       `;
     }).join("");
   } else {
-    histEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px 0;">এখনো কোনো উইথড্র হিস্ট্রি নেই।</p>`;
+    histEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px 0;">No withdrawal history yet.</p>`;
   }
+
+  renderPublicPayoutsUI();
 }
 
 function renderAll() {
@@ -620,23 +830,95 @@ function renderAll() {
 }
 
 // =========================================================
-// ৭. ডেইলি বোনাস ও অ্যাড নেটওয়ার্ক টাস্ক (১০০% Firebase Config)
+// 8. Public Verified Payouts (Transparency & Proof)
+// =========================================================
+function loadPublicPayoutsData() {
+  db.ref("withdraws").limitToLast(40).on("value", (snap) => {
+    const payouts = [];
+    snap.forEach(child => {
+      const w = child.val();
+      if (w && String(w.status || "").toLowerCase() === "paid") {
+        payouts.push(w);
+      }
+    });
+    payouts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    cachedPublicPayouts = payouts.slice(0, 15);
+    renderPublicPayoutsUI();
+  }, (err) => {
+    console.error("Public Payouts Load Error:", err);
+  });
+}
+
+function renderPublicPayoutsUI() {
+  let listEl = document.getElementById("publicPayoutsList");
+  const container = document.querySelector("main.container");
+  const withdrawHistEl = document.getElementById("withdrawHistoryList");
+
+  // Automatically create a Verified Community Payouts card on withdraw page if not in HTML yet
+  if (!listEl && withdrawHistEl && container) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="section-title">
+        <span>✅ Verified Community Payouts</span>
+        <span style="font-size:11px; color:#34d399;">Live Proof</span>
+      </div>
+      <div id="publicPayoutsList"></div>
+    `;
+    container.appendChild(card);
+    listEl = document.getElementById("publicPayoutsList");
+  }
+
+  if (!listEl) return;
+
+  const channelLink = (CONFIG.payoutChannelUrl || CONFIG.telegramChannelUrl || "").trim();
+  const channelBanner = channelLink
+    ? `<div style="margin-bottom:10px; font-size:11px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+         <span>All completed payouts are publicly verifiable.</span>
+         <a href="${escapeHtml(channelLink)}" target="_blank" style="color:#38bdf8; font-weight:600; text-decoration:none;">Proof Channel ↗</a>
+       </div>`
+    : "";
+
+  if (cachedPublicPayouts.length === 0) {
+    listEl.innerHTML = `
+      ${channelBanner}
+      <p style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px 0;">
+        No completed community payouts yet.
+      </p>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = channelBanner + cachedPublicPayouts.map(item => `
+    <div class="history-item">
+      <div>
+        <strong>💎 ${escapeHtml(item.tonAmount)} TON</strong>
+        <span style="font-size:11px; color:var(--text-muted);">→ ${escapeHtml(shortenAddress(item.tonAddress))}</span><br>
+        <small style="color:var(--text-muted);">${escapeHtml(maskUserId(item.userId))} • ${escapeHtml(item.date || "")}</small>
+      </div>
+      <span class="status-paid">Verified Paid</span>
+    </div>
+  `).join("");
+}
+
+// =========================================================
+// 9. Daily Bonus & Optional Ad Tasks
 // =========================================================
 async function claimDailyBonus() {
   haptic("medium");
-  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("লোড হচ্ছে, অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Loading, please wait...");
 
   const serverNow = getServerNow();
   const hoursPassed = (serverNow - (userData.lastDailyClaim || 0)) / (1000 * 60 * 60);
   if (userData.lastDailyClaim > 0 && hoursPassed < 24) {
-    return showToast("২৪ ঘণ্টা পর আবার চেষ্টা করুন!");
+    return showToast("You already claimed today's bonus. Come back in 24 hours!");
   }
 
   const bonus = Number(CONFIG.rewardSpins.dailyBonus || 0);
-  if (bonus <= 0) return showToast("ডেইলি বোনাস সাময়িকভাবে বন্ধ আছে।");
+  if (bonus <= 0) return showToast("Daily bonus is temporarily unavailable.");
 
   await addSpins(bonus, { lastDailyClaim: serverNow });
-  showToast(`🎉 +${bonus} ফ্রি স্পিন যোগ হয়েছে!`);
+  showToast(`🎉 +${bonus} daily free spin${bonus !== 1 ? "s" : ""} claimed!`);
 }
 
 function initAdsgramSdk() {
@@ -671,17 +953,17 @@ function initMonetagSdk() {
 
 function watchAdsgramAd() {
   haptic();
-  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Please wait...");
   if (userData.dailyCounts.adsgram >= CONFIG.limits.adsgram) {
-    return showToast("আজকের Adsgram লিমিট শেষ!");
+    return showToast("Today's Adsgram ad limit reached!");
   }
   if (!adsgramController) {
-    return showToast("বর্তমানে কোনো Adsgram অ্যাড নেই, পরে চেষ্টা করুন।");
+    return showToast("No video ads available right now. Please try again later.");
   }
 
   const btn = document.getElementById("btnAdsgram");
   btn.disabled = true;
-  btn.innerText = "লোড হচ্ছে...";
+  btn.innerText = "Loading...";
 
   adsgramController.show()
     .then(async () => {
@@ -690,33 +972,33 @@ function watchAdsgramAd() {
         "dailyCounts/adsgram": userData.dailyCounts.adsgram + 1,
         totalTasks: (userData.totalTasks || 0) + 1
       });
-      showToast(`✅ +${reward} স্পিন যোগ হয়েছে!`);
+      showToast(`✅ +${reward} bonus spin${reward !== 1 ? "s" : ""} added!`);
     })
     .catch(() => {
-      showToast("❌ অ্যাড সম্পূর্ণ দেখুন বা আবার চেষ্টা করুন।");
+      showToast("Please watch the full video ad to earn your bonus spins.");
     })
     .finally(() => {
       btn.disabled = false;
-      btn.innerText = "দেখুন";
+      btn.innerText = "Watch Ad";
     });
 }
 
 function watchMonetagAd() {
   haptic();
-  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Please wait...");
   if (userData.dailyCounts.monetag >= CONFIG.limits.monetag) {
-    return showToast("আজকের Monetag লিমিট শেষ!");
+    return showToast("Today's Monetag limit reached!");
   }
 
   const zoneId = String(CONFIG.monetagZoneId || "").trim();
   const monetagFn = zoneId ? window[`show_${zoneId}`] : null;
   if (!zoneId || typeof monetagFn !== "function") {
-    return showToast("অ্যাড লোড হচ্ছে বা বর্তমানে উপলব্ধ নয়, একটু পর চেষ্টা করুন।");
+    return showToast("Ad is currently unavailable. Please try again shortly.");
   }
 
   const btn = document.getElementById("btnMonetag");
   btn.disabled = true;
-  btn.innerText = "লোড হচ্ছে...";
+  btn.innerText = "Loading...";
 
   monetagFn()
     .then(async () => {
@@ -725,28 +1007,28 @@ function watchMonetagAd() {
         "dailyCounts/monetag": userData.dailyCounts.monetag + 1,
         totalTasks: (userData.totalTasks || 0) + 1
       });
-      showToast(`✅ +${reward} স্পিন যোগ হয়েছে!`);
+      showToast(`✅ +${reward} bonus spin${reward !== 1 ? "s" : ""} added!`);
     })
     .catch(() => {
-      showToast("❌ Monetag অ্যাড লোড হতে পারেনি।");
+      showToast("❌ Could not load ad. Please try again.");
     })
     .finally(() => {
       btn.disabled = false;
-      btn.innerText = "দেখুন";
+      btn.innerText = "Watch Ad";
     });
 }
 
 function visitAdsterraLink() {
   haptic();
-  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Please wait...");
   if (isAdsterraRunning) return;
   if (userData.dailyCounts.adsterra >= CONFIG.limits.adsterra) {
-    return showToast("আজকের ভিজিট লিমিট শেষ!");
+    return showToast("Today's website visit limit reached!");
   }
 
   const directLink = (CONFIG.adsterraDirectLink || "").trim();
   if (!directLink || !/^https?:\/\//i.test(directLink)) {
-    return showToast("বর্তমানে কোনো ভিজিট লিংক সক্রিয় নেই।");
+    return showToast("No sponsor visit link is active right now.");
   }
 
   isAdsterraRunning = true;
@@ -762,7 +1044,7 @@ function visitAdsterraLink() {
   const waitMs = 15000;
   const startTime = Date.now();
   btn.innerText = "15s...";
-  showToast("ওয়েবসাইটে ১৫ সেকেন্ড অপেক্ষা করুন...");
+  showToast("Please stay on the page for 15 seconds...");
 
   const timer = setInterval(async () => {
     const elapsed = Date.now() - startTime;
@@ -778,8 +1060,8 @@ function visitAdsterraLink() {
       });
       isAdsterraRunning = false;
       btn.disabled = false;
-      btn.innerText = "ভিজিট";
-      showToast(`✅ ভিজিট সম্পন্ন! +${reward} স্পিন`);
+      btn.innerText = "Visit";
+      showToast(`✅ Visit completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
     }
   }, 1000);
 }
@@ -790,7 +1072,7 @@ function completeSocialTask(taskId) {
 
   const channelUrl = (CONFIG.telegramChannelUrl || "").trim();
   if (!channelUrl || !/^https?:\/\//i.test(channelUrl)) {
-    return showToast("বর্তমানে চ্যানেল টাস্ক সক্রিয় নেই।");
+    return showToast("Official channel task is currently unavailable.");
   }
 
   if (tg && tg.openTelegramLink && channelUrl.startsWith("https://t.me/")) {
@@ -803,7 +1085,7 @@ function completeSocialTask(taskId) {
 
   const btn = document.getElementById("btnTgJoin");
   btn.disabled = true;
-  btn.innerText = "যাচাই হচ্ছে...";
+  btn.innerText = "Verifying...";
 
   setTimeout(async () => {
     const reward = Number(CONFIG.rewardSpins.tgChannel || 0);
@@ -811,7 +1093,7 @@ function completeSocialTask(taskId) {
       [`completedSocial/${taskId}`]: true,
       totalTasks: (userData.totalTasks || 0) + 1
     });
-    showToast(`🎉 চ্যানেল টাস্ক সম্পন্ন! +${reward} স্পিন`);
+    showToast(`🎉 Channel task completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
   }, 5000);
 }
 
@@ -832,13 +1114,13 @@ function initAdsgramTaskWidget() {
       await addSpins(reward, {
         totalTasks: (userData.totalTasks || 0) + 1
       });
-      showToast(`✅ স্পন্সর টাস্ক সম্পন্ন! +${reward} স্পিন`);
+      showToast(`✅ Sponsor task completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
     });
   }
 }
 
 // =========================================================
-// ৮. লাকি স্পিন হুইল (Canvas + অ্যাটমিক TON পুরস্কার)
+// 10. Lucky Spin Wheel (Canvas + Atomic TON Rewards)
 // =========================================================
 function drawSpinWheel() {
   const canvas = document.getElementById("spinWheelCanvas");
@@ -900,11 +1182,11 @@ function pickWeightedSegmentIndex() {
 
 async function spinWheel() {
   haptic("medium");
-  if (!isFirebaseLoaded || !userRef) return showToast("লোড হচ্ছে, অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !userRef) return showToast("Loading, please wait...");
   if (isSpinning) return;
 
   if ((userData.spins || 0) <= 0) {
-    return showToast("আপনার স্পিন শেষ! হোম পেজ থেকে টাস্ক করে স্পিন নিন।");
+    return showToast("No spins left! Claim daily bonus or complete tasks on Home.");
   }
 
   const btnSpin = document.getElementById("btnSpinNow");
@@ -914,7 +1196,7 @@ async function spinWheel() {
 
   isSpinning = true;
   btnSpin.disabled = true;
-  btnSpin.innerText = "ঘুরছে...";
+  btnSpin.innerText = "Spinning...";
   if (resultBox) resultBox.classList.remove("show");
 
   try {
@@ -925,12 +1207,12 @@ async function spinWheel() {
     if (!tx.committed) {
       isSpinning = false;
       renderSpinPage();
-      return showToast("❌ পর্যাপ্ত স্পিন নেই!");
+      return showToast("❌ Not enough spins!");
     }
   } catch (err) {
     isSpinning = false;
     renderSpinPage();
-    return showToast("❌ সার্ভার সমস্যা, আবার চেষ্টা করুন!");
+    return showToast("❌ Server error, please try again!");
   }
 
   const winIndex = pickWeightedSegmentIndex();
@@ -962,11 +1244,13 @@ async function spinWheel() {
       await userRef.child("totalSpins").transaction(ts => (ts || 0) + 1);
 
       const spinKey = userRef.child("spinHistory").push().key;
-      const timeStr = new Date(getServerNow()).toLocaleTimeString("bn-BD", {
-        timeZone: "Asia/Dhaka",
+      const timeStr = new Date(getServerNow()).toLocaleTimeString("en-US", {
+        timeZone: "UTC",
         hour: "2-digit",
-        minute: "2-digit"
-      });
+        minute: "2-digit",
+        hour12: true
+      }) + " UTC";
+
       await userRef.child(`spinHistory/${spinKey}`).set({
         label: winSeg.label,
         type: winSeg.type,
@@ -977,13 +1261,13 @@ async function spinWheel() {
 
       if (resultBox) {
         resultBox.innerText = winSeg.type === "ton"
-          ? `🎉 অভিনন্দন! আপনি জিতেছেন ${winSeg.label}!`
-          : `🎉 দারুণ! আপনি ফ্রি পেয়েছেন ${winSeg.label}!`;
+          ? `🎉 Congratulations! You won ${winSeg.label}!`
+          : `🎉 Awesome! You received ${winSeg.label}!`;
         resultBox.classList.add("show");
       }
-      showToast(`🎉 অভিনন্দন! জিতেছেন ${winSeg.label}`);
+      showToast(`🎉 You won ${winSeg.label}!`);
     } catch (e) {
-      showToast("❌ পুরস্কার যোগ করতে সমস্যা হয়েছে।");
+      showToast("❌ Could not credit your reward. Please refresh.");
     } finally {
       isSpinning = false;
       renderSpinPage();
@@ -992,7 +1276,7 @@ async function spinWheel() {
 }
 
 // =========================================================
-// ৯. লাইভ লিডারবোর্ড লজিক
+// 11. Live Leaderboard Logic
 // =========================================================
 function loadLeaderboardData() {
   const listEl = document.getElementById("leaderboardList");
@@ -1005,7 +1289,7 @@ function loadLeaderboardData() {
       if (u && u.id && !u.isBanned) {
         users.push({
           id: String(u.id),
-          name: u.name || "Telegram User",
+          name: u.name || "Telegram Player",
           username: u.username || "",
           totalTonEarned: roundTon(u.totalTonEarned ?? u.tonBalance ?? 0),
           referCount: Number(u.referCount || 0),
@@ -1017,7 +1301,7 @@ function loadLeaderboardData() {
     renderLeaderboardUI();
   }, (err) => {
     console.error("Leaderboard Error:", err);
-    listEl.innerHTML = `<p style="font-size:12px; color:var(--danger); text-align:center; padding:16px 0;">লিডারবোর্ড লোড করা যায়নি।</p>`;
+    listEl.innerHTML = `<p style="font-size:12px; color:var(--danger); text-align:center; padding:16px 0;">Failed to load leaderboard.</p>`;
   });
 }
 
@@ -1036,7 +1320,7 @@ function renderLeaderboardUI() {
 
   if (cachedLeaderboardUsers.length === 0) {
     podiumEl.innerHTML = "";
-    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px 0;">এখনো কোনো র‍্যাংকিং ডাটা নেই।</p>`;
+    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px 0;">No leaderboard data available yet.</p>`;
     return;
   }
 
@@ -1058,10 +1342,10 @@ function renderLeaderboardUI() {
   const myScoreValue = document.getElementById("myScoreValue");
 
   if (myRankText && myScoreLabel && myScoreValue) {
-    myRankText.innerText = myIdx >= 0 ? `র‍্যাংক: #${myIdx + 1}` : "র‍্যাংক: #--";
-    myScoreLabel.innerText = isTon ? "মোট TON আয়" : "মোট সফল রেফার";
+    myRankText.innerText = myIdx >= 0 ? `Rank: #${myIdx + 1}` : "Rank: #--";
+    myScoreLabel.innerText = isTon ? "Total TON Earned" : "Total Referrals";
     const myTon = roundTon(userData.totalTonEarned ?? userData.tonBalance ?? 0).toFixed(4);
-    myScoreValue.innerText = isTon ? `${myTon} TON` : `${userData.referCount || 0} জন`;
+    myScoreValue.innerText = isTon ? `${myTon} TON` : `${userData.referCount || 0} Friends`;
   }
 
   const top3 = [
@@ -1076,14 +1360,14 @@ function renderLeaderboardUI() {
         <div class="podium-card ${slot.cls}">
           <div class="podium-crown">${slot.medal}</div>
           <div class="podium-avatar">?</div>
-          <div class="podium-name">খালি</div>
+          <div class="podium-name">Empty</div>
           <div class="podium-score">--</div>
         </div>
       `;
     }
     const u = slot.user;
-    const score = isTon ? `${u.totalTonEarned.toFixed(4)} TON` : `${u.referCount} রেফার`;
-    const sub = isTon ? `${u.totalSpins} স্পিন` : `${u.totalTonEarned.toFixed(3)} TON`;
+    const score = isTon ? `${u.totalTonEarned.toFixed(4)} TON` : `${u.referCount} Refs`;
+    const sub = isTon ? `${u.totalSpins} Spins` : `${u.totalTonEarned.toFixed(3)} TON`;
     return `
       <div class="podium-card ${slot.cls}">
         <div class="podium-crown">${slot.medal}</div>
@@ -1097,14 +1381,14 @@ function renderLeaderboardUI() {
 
   const rest = sorted.slice(3, 50);
   if (rest.length === 0) {
-    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">আরও ইউজার জয়েন করলে পূর্ণ তালিকা দেখা যাবে।</p>`;
+    listEl.innerHTML = `<p style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">More players will appear here as they join.</p>`;
     return;
   }
 
   listEl.innerHTML = rest.map((u, idx) => {
     const rank = idx + 4;
     const isMe = u.id === USER_ID;
-    const score = isTon ? `${u.totalTonEarned.toFixed(4)} TON` : `${u.referCount} রেফার`;
+    const score = isTon ? `${u.totalTonEarned.toFixed(4)} TON` : `${u.referCount} Refs`;
     const sub = u.username ? `@${u.username}` : `ID: ${u.id}`;
 
     return `
@@ -1113,8 +1397,8 @@ function renderLeaderboardUI() {
           <div class="lb-rank-num">#${rank}</div>
           <div class="lb-avatar-sm">${escapeHtml(u.name.charAt(0).toUpperCase())}</div>
           <div class="lb-user-meta">
-            <div class="lb-user-name">${escapeHtml(u.name)} ${isMe ? "(আপনি)" : ""}</div>
-            <div class="lb-user-sub">${escapeHtml(sub)} • ${u.totalSpins} স্পিন</div>
+            <div class="lb-user-name">${escapeHtml(u.name)} ${isMe ? "(You)" : ""}</div>
+            <div class="lb-user-sub">${escapeHtml(sub)} • ${u.totalSpins} Spins</div>
           </div>
         </div>
         <div class="lb-right">
@@ -1126,17 +1410,17 @@ function renderLeaderboardUI() {
 }
 
 // =========================================================
-// ১০. রেফার পেজ ফাংশন
+// 12. Referral Functions
 // =========================================================
 function copyReferLink() {
   haptic();
   const link = document.getElementById("referLinkBox").innerText;
   if (!link.startsWith("https://t.me/")) {
-    return showToast("বটের ইউজারনেম Firebase-এ সেট করা হয়নি।");
+    return showToast("Bot username is not configured yet.");
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(link)
-      .then(() => showToast("📋 রেফারেল লিংক কপি হয়েছে!"))
+      .then(() => showToast("📋 Referral link copied!"))
       .catch(() => fallbackCopy(link));
   } else {
     fallbackCopy(link);
@@ -1150,9 +1434,9 @@ function fallbackCopy(text) {
   ta.select();
   try {
     document.execCommand("copy");
-    showToast("📋 রেফারেল লিংক কপি হয়েছে!");
+    showToast("📋 Referral link copied!");
   } catch (e) {
-    showToast("কপি করা যায়নি।");
+    showToast("❌ Could not copy link.");
   }
   document.body.removeChild(ta);
 }
@@ -1161,9 +1445,9 @@ function shareReferLink() {
   haptic();
   const link = document.getElementById("referLinkBox").innerText;
   if (!link.startsWith("https://t.me/")) {
-    return showToast("বটের ইউজারনেম Firebase-এ সেট করা হয়নি।");
+    return showToast("Bot username is not configured yet.");
   }
-  const text = encodeURIComponent("টাস্ক করে ফ্রি স্পিন নিন এবং স্পিন ঘুরিয়ে সরাসরি TON আয় করুন! এখনই জয়েন করুন:");
+  const text = encodeURIComponent("Spin the Lucky Wheel, win TON rewards, and claim free daily spins! Join me now:");
   const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`;
 
   if (tg && tg.openTelegramLink) {
@@ -1174,7 +1458,7 @@ function shareReferLink() {
 }
 
 // =========================================================
-// ১১. TON Connect + ম্যানুয়াল অ্যাড্রেস + সরাসরি TON উইথড্র
+// 13. TON Connect + Manual Address + Direct TON Withdraw
 // =========================================================
 function isValidTonAddress(addr) {
   return /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/.test(String(addr || "").trim());
@@ -1205,27 +1489,27 @@ function initTonConnect() {
           tonAddress: friendlyAddress,
           walletType: "tonconnect"
         });
-        showToast("✅ TON Wallet কানেক্ট হয়েছে!");
+        showToast("✅ TON Wallet connected successfully!");
       }
     } else if (userData.walletType === "tonconnect") {
       await userRef.update({
         tonAddress: "",
         walletType: ""
       });
-      showToast("TON Wallet ডিসকানেক্ট করা হয়েছে।");
+      showToast("TON Wallet disconnected.");
     }
   });
 }
 
 async function saveManualTonAddress() {
   haptic();
-  if (!isFirebaseLoaded || !userRef) return showToast("অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !userRef) return showToast("Please wait...");
 
   const input = document.getElementById("manualTonAddress");
   const addr = input.value.trim();
 
   if (!isValidTonAddress(addr)) {
-    return showToast("❌ সঠিক TON অ্যাড্রেস দিন (EQ... বা UQ... ৪৮ অক্ষরের)!");
+    return showToast("❌ Enter a valid TON address (48 chars starting with EQ or UQ).");
   }
 
   try {
@@ -1233,9 +1517,9 @@ async function saveManualTonAddress() {
       tonAddress: addr,
       walletType: "manual"
     });
-    showToast("✅ TON অ্যাড্রেস সফলভাবে সেভ হয়েছে!");
+    showToast("✅ TON wallet address saved!");
   } catch (e) {
-    showToast("❌ অ্যাড্রেস সেভ করতে সমস্যা হয়েছে।");
+    showToast("❌ Failed to save address.");
   }
 }
 
@@ -1250,12 +1534,12 @@ async function submitWithdraw(e) {
   e.preventDefault();
   haptic("medium");
 
-  if (!isFirebaseLoaded || !isConfigLoaded || !userRef) return showToast("ডাটা লোড হচ্ছে, অপেক্ষা করুন...");
+  if (!isFirebaseLoaded || !isConfigLoaded || !userRef) return showToast("Loading data, please wait...");
   if (isWithdrawing) return;
 
   const tonAddr = (userData.tonAddress || "").trim();
   if (!isValidTonAddress(tonAddr)) {
-    return showToast("❌ আগে আপনার TON Wallet কানেক্ট অথবা অ্যাড্রেস সেট-আপ করুন!");
+    return showToast("❌ Please connect or save your TON wallet address first.");
   }
 
   const minWithdraw = Number(CONFIG.minWithdrawTon || 0.05);
@@ -1263,13 +1547,13 @@ async function submitWithdraw(e) {
   const tonAmountNum = roundTon(parseFloat(amountStr));
 
   if (isNaN(tonAmountNum) || tonAmountNum < minWithdraw) {
-    return showToast(`সর্বনিম্ন উইথড্র ${minWithdraw.toFixed(4)} TON!`);
+    return showToast(`Minimum withdrawal is ${minWithdraw.toFixed(4)} TON.`);
   }
 
   isWithdrawing = true;
   const submitBtn = document.getElementById("withdrawSubmitBtn");
   submitBtn.disabled = true;
-  submitBtn.innerText = "প্রসেস হচ্ছে...";
+  submitBtn.innerText = "Processing...";
 
   let deducted = false;
   try {
@@ -1280,14 +1564,19 @@ async function submitWithdraw(e) {
     });
 
     if (!txResult.committed) {
-      return showToast("❌ আপনার পর্যাপ্ত TON ব্যালেন্স নেই!");
+      return showToast("❌ Insufficient TON balance.");
     }
     deducted = true;
 
     const tonAmountFixed = tonAmountNum.toFixed(4);
     const reqKey = db.ref("withdraws").push().key;
     const nowTime = getServerNow();
-    const dateStr = new Date(nowTime).toLocaleDateString("bn-BD", { timeZone: "Asia/Dhaka" });
+    const dateStr = new Date(nowTime).toLocaleDateString("en-US", {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "short",
+      day: "2-digit"
+    });
 
     const withdrawData = {
       id: reqKey,
@@ -1310,29 +1599,30 @@ async function submitWithdraw(e) {
     await db.ref().update(multiUpdate);
 
     document.getElementById("withdrawAmount").value = "";
-    showToast("✅ TON উইথড্র রিকোয়েস্ট সফলভাবে পাঠানো হয়েছে!");
+    showToast("✅ TON withdrawal request submitted!");
   } catch (err) {
     console.error(err);
     if (deducted) {
-      // আপডেট ফেইল করলে ব্যালেন্স রিফান্ড
       await userRef.child("tonBalance").transaction(b => roundTon((b || 0) + tonAmountNum));
     }
-    showToast("❌ উইথড্র পাঠাতে সমস্যা হয়েছে!");
+    showToast("❌ Failed to submit withdrawal request.");
   } finally {
     isWithdrawing = false;
     submitBtn.disabled = false;
-    submitBtn.innerText = "TON উইথড্র পাঠান";
+    submitBtn.innerText = "Submit TON Withdrawal";
   }
 }
 
 // =========================================================
-// ১২. অ্যাপ চালু করা
+// 14. App Bootstrap
 // =========================================================
 document.addEventListener("DOMContentLoaded", async () => {
+  injectDynamicStylesAndLoader();
+
   if (!USER_ID) {
     renderBlockedScreen(
-      "টেলিগ্রাম থেকে ওপেন করুন",
-      "এই মিনি অ্যাপটি শুধুমাত্র টেলিগ্রাম বটের ভেতরে চলে। অনুগ্রহ করে অফিশিয়াল টেলিগ্রাম বট থেকে অ্যাপটি ওপেন করুন।"
+      "Open Inside Telegram",
+      "This Mini App is only available inside Telegram. Please launch it from the official Telegram bot."
     );
     return;
   }
@@ -1341,5 +1631,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!CONFIG.maintenanceMode) {
     await initUserInFirebase();
     loadLeaderboardData();
+    loadPublicPayoutsData();
+  } else {
+    hideSpinLoader();
   }
 });
