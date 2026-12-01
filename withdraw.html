@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Withdraw TON - SpinTON Mini App</title>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -10,7 +11,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2.0" />
 </head>
 <body>
 
@@ -80,7 +81,7 @@
           Option 2: Save TON Address Manually
         </div>
         <div style="display:flex; gap:8px;">
-          <input type="text" id="manualTonAddress" class="form-control" placeholder="Enter UQ... or EQ... TON address" />
+          <input type="text" id="manualTonAddress" class="form-control" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Enter UQ... or EQ... TON address" />
           <button type="button" class="btn btn-outline btn-sm" onclick="saveManualTonAddress()">Save</button>
         </div>
       </div>
@@ -93,7 +94,7 @@
         <div class="form-group">
           <label>Amount in TON (Minimum <span id="minWithdrawInputLabel">0.05</span> TON)</label>
           <div style="display:flex; gap:8px;">
-            <input type="number" id="withdrawAmount" class="form-control" placeholder="0.0500" min="0.05" step="0.0001" required />
+            <input type="number" id="withdrawAmount" class="form-control" inputmode="decimal" placeholder="0.0500" min="0.05" step="0.0001" required />
             <button type="button" class="btn btn-outline btn-sm" onclick="fillMaxWithdraw()">MAX</button>
           </div>
         </div>
@@ -149,6 +150,6 @@
     </a>
   </nav>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2.0"></script>
 </body>
 </html>

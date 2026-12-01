@@ -29,6 +29,16 @@ body {
   min-height: 100vh;
   padding-bottom: 88px;
   overflow-x: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+.ref-box,
+#activeWalletDisplay {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* ==================== TOP HEADER ==================== */

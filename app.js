@@ -1,5 +1,5 @@
 // =========================================================
-// 1. Firebase Initialization
+// 1. Firebase Initialization (Read-Only Client Mode)
 // =========================================================
 const firebaseConfig = {
   apiKey: "AIzaSyBR9cx11EjwDzoCshY_8_j-pBix_brYA50",
@@ -15,7 +15,30 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 // =========================================================
-// 2. Dynamic Configuration (Synced from Firebase `config`)
+// 2. Secure Backend API (Cloudflare Worker)
+// =========================================================
+// এখানে আপনার Cloudflare Worker-এর আসল URL বসান (শেষে "/" দেবেন না)
+const WORKER_URL = "https://spinton-adsgram-s2s.your-subdomain.workers.dev";
+
+async function callApi(endpoint, body = {}) {
+  const res = await fetch(`${WORKER_URL}${endpoint}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": tg?.initData || ""
+    },
+    body: JSON.stringify(body)
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || "Server request failed. Please try again.");
+  }
+  return data;
+}
+
+// =========================================================
+// 3. Dynamic Configuration (Synced from Firebase `config`)
 // =========================================================
 const DEFAULT_SPIN_SEGMENTS = [
   { label: "0.001 TON",  type: "ton",  value: 0.001,  weight: 30, color: "#1d4ed8" },
@@ -65,7 +88,7 @@ let SPIN_SEGMENTS = [...DEFAULT_SPIN_SEGMENTS];
 let isConfigLoaded = false;
 
 // =========================================================
-// 3. Telegram WebApp & User Verification
+// 4. Telegram WebApp & User Verification
 // =========================================================
 const tg = window.Telegram ? window.Telegram.WebApp : null;
 if (tg) {
@@ -91,15 +114,6 @@ db.ref(".info/serverTimeOffset").on("value", (snap) => {
 
 function getServerNow() {
   return Date.now() + serverTimeOffset;
-}
-
-function getUtcDateStr() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "UTC",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date(getServerNow()));
 }
 
 function roundTon(num) {
@@ -130,7 +144,7 @@ let userData = {
   referredBy: null,
   isBanned: false,
   lastDailyClaim: 0,
-  lastResetDate: getUtcDateStr(),
+  lastResetDate: "",
   dailyCounts: { adsgram: 0, monetag: 0, adsterra: 0 },
   completedSocial: {},
   tonAddress: "",
@@ -154,7 +168,7 @@ let tonConnectInitialized = false;
 let tonConnectUI = null;
 
 // =========================================================
-// 4. Entry-Only Spin Loader (Same Wheel Design as Spin Page)
+// 5. Entry-Only Spin Loader (Same Wheel Design as Spin Page)
 // =========================================================
 const loaderStartTime = Date.now();
 let loaderHideScheduled = false;
@@ -397,7 +411,7 @@ if (SHOW_ENTRY_LOADER) {
 }
 
 // =========================================================
-// 5. Helpers
+// 6. Helpers
 // =========================================================
 function haptic(type = "light") {
   try { tg?.HapticFeedback?.impactOccurred(type); } catch (e) {}
@@ -448,7 +462,7 @@ function renderBlockedScreen(title, message) {
 }
 
 // =========================================================
-// 6. Load & Listen to Firebase Config
+// 7. Load & Listen to Firebase Config (Read-Only)
 // =========================================================
 function applyFirebaseConfig(remote) {
   if (!remote || typeof remote !== "object") return;
@@ -502,7 +516,7 @@ function applyFirebaseConfig(remote) {
   renderBannerSlot();
   initTonConnect();
   drawSpinWheel();
-  renderAll();
+  if (!isSpinning) renderAll();
 }
 
 function initFirebaseConfigListener() {
@@ -510,13 +524,10 @@ function initFirebaseConfigListener() {
     const configRef = db.ref("config");
     let resolved = false;
 
-    configRef.on("value", async (snap) => {
+    configRef.on("value", (snap) => {
       if (snap.exists()) {
         applyFirebaseConfig(snap.val());
       } else {
-        try {
-          await configRef.set(DEFAULT_CONFIG);
-        } catch (e) {}
         applyFirebaseConfig(DEFAULT_CONFIG);
       }
 
@@ -536,60 +547,14 @@ function initFirebaseConfigListener() {
 }
 
 // =========================================================
-// 7. Firebase User Sync & Referral System
+// 8. Secure User Init via Worker & Live Read Sync
 // =========================================================
 async function initUserInFirebase() {
   if (!USER_ID || !userRef) return;
 
   try {
-    const todayStr = getUtcDateStr();
-    const snapshot = await userRef.once("value");
-
-    if (!snapshot.exists()) {
-      const startParam = tg?.initDataUnsafe?.start_param || "";
-      let referrerId = null;
-
-      if (startParam.startsWith("ref_")) {
-        const candidateId = startParam.replace("ref_", "").trim();
-        if (/^\d+$/.test(candidateId) && candidateId !== USER_ID) {
-          const refSnap = await db.ref(`users/${candidateId}/id`).once("value");
-          if (refSnap.exists()) referrerId = candidateId;
-        }
-      }
-
-      const newUser = {
-        ...userData,
-        spins: Number(CONFIG.welcomeSpins || 0),
-        referredBy: referrerId,
-        lastResetDate: todayStr,
-        createdAt: firebase.database.ServerValue.TIMESTAMP
-      };
-
-      await userRef.set(newUser);
-
-      if (referrerId) {
-        const bonusSpins = Number(CONFIG.rewardSpins.referBonus || 0);
-        const referrerRef = db.ref(`users/${referrerId}`);
-        if (bonusSpins > 0) {
-          await referrerRef.child("spins").transaction(s => (s || 0) + bonusSpins);
-        }
-        await referrerRef.child("referCount").transaction(r => (r || 0) + 1);
-      }
-    } else {
-      const existing = snapshot.val();
-      const updates = {
-        name: userData.name,
-        username: userData.username
-      };
-      if (tgUser.photo_url) updates.photoUrl = tgUser.photo_url;
-
-      if (existing.lastResetDate !== todayStr) {
-        updates.lastResetDate = todayStr;
-        updates.dailyCounts = { adsgram: 0, monetag: 0, adsterra: 0 };
-      }
-
-      await userRef.update(updates);
-    }
+    // সার্ভার থেকেই ইউজার তৈরি/আপডেট ও রেফারেল বোনাস প্রসেস হবে
+    await callApi("/api/init-user");
 
     userRef.on("value", (snap) => {
       if (snap.exists()) {
@@ -624,34 +589,20 @@ async function initUserInFirebase() {
           return;
         }
 
-        if (!CONFIG.maintenanceMode) {
+        if (!CONFIG.maintenanceMode && !isSpinning) {
           renderAll();
         }
       }
     });
   } catch (err) {
-    console.error("Firebase Sync Error:", err);
+    console.error("Sync Error:", err);
     hideSpinLoader(true);
-    showToast("❌ Connection error. Please try again.");
-  }
-}
-
-async function addSpins(spinCount, extraUpdates = {}) {
-  if (!isFirebaseLoaded || !userRef) return showToast("Please wait, syncing your data...");
-  if (userData.isBanned) return showToast("❌ Your account is suspended.");
-
-  try {
-    await userRef.child("spins").transaction(s => (s || 0) + Number(spinCount));
-    if (Object.keys(extraUpdates).length > 0) {
-      await userRef.update(extraUpdates);
-    }
-  } catch (e) {
-    showToast("❌ Failed to save reward data.");
+    showToast("❌ " + (err.message || "Connection error. Please try again."));
   }
 }
 
 // =========================================================
-// 8. Render UI Across All Pages
+// 9. Render UI Across All Pages
 // =========================================================
 function renderHeader() {
   const nameEl = document.getElementById("userName");
@@ -915,7 +866,7 @@ function renderAll() {
 }
 
 // =========================================================
-// 9. Public Verified Payouts (Transparency & Proof)
+// 10. Public Verified Payouts (Transparency & Proof)
 // =========================================================
 function loadPublicPayoutsData() {
   db.ref("withdraws").limitToLast(40).on("value", (snap) => {
@@ -986,23 +937,22 @@ function renderPublicPayoutsUI() {
 }
 
 // =========================================================
-// 10. Daily Bonus & Optional Ad Tasks
+// 11. Daily Bonus & Tasks (100% Server-Verified)
 // =========================================================
 async function claimDailyBonus() {
   haptic("medium");
   if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Syncing, please wait...");
 
-  const serverNow = getServerNow();
-  const hoursPassed = (serverNow - (userData.lastDailyClaim || 0)) / (1000 * 60 * 60);
-  if (userData.lastDailyClaim > 0 && hoursPassed < 24) {
-    return showToast("You already claimed today's bonus. Come back in 24 hours!");
+  const btn = document.getElementById("dailyBonusBtn");
+  btn.disabled = true;
+
+  try {
+    const res = await callApi("/api/daily-bonus");
+    showToast(`🎉 +${res.reward} daily free spin${res.reward !== 1 ? "s" : ""} claimed!`);
+  } catch (err) {
+    showToast(err.message);
+    renderHomePage();
   }
-
-  const bonus = Number(CONFIG.rewardSpins.dailyBonus || 0);
-  if (bonus <= 0) return showToast("Daily bonus is temporarily unavailable.");
-
-  await addSpins(bonus, { lastDailyClaim: serverNow });
-  showToast(`🎉 +${bonus} daily free spin${bonus !== 1 ? "s" : ""} claimed!`);
 }
 
 function initAdsgramSdk() {
@@ -1050,13 +1000,9 @@ function watchAdsgramAd() {
   btn.innerText = "Loading...";
 
   adsgramController.show()
-    .then(async () => {
-      const reward = Number(CONFIG.rewardSpins.adsgram || 0);
-      await addSpins(reward, {
-        "dailyCounts/adsgram": userData.dailyCounts.adsgram + 1,
-        totalTasks: (userData.totalTasks || 0) + 1
-      });
-      showToast(`✅ +${reward} bonus spin${reward !== 1 ? "s" : ""} added!`);
+    .then(() => {
+      // AdsGram S2S থেকে Cloudflare Worker-এর মাধ্যমে সরাসরি স্পিন ক্রেডিট হবে
+      showToast("⏳ Ad completed! Crediting your bonus spin...");
     })
     .catch(() => {
       showToast("Please watch the full video ad to earn your bonus spins.");
@@ -1086,12 +1032,12 @@ function watchMonetagAd() {
 
   monetagFn()
     .then(async () => {
-      const reward = Number(CONFIG.rewardSpins.monetag || 0);
-      await addSpins(reward, {
-        "dailyCounts/monetag": userData.dailyCounts.monetag + 1,
-        totalTasks: (userData.totalTasks || 0) + 1
-      });
-      showToast(`✅ +${reward} bonus spin${reward !== 1 ? "s" : ""} added!`);
+      try {
+        const res = await callApi("/api/task/monetag-claim");
+        showToast(`✅ +${res.reward} bonus spin${res.reward !== 1 ? "s" : ""} added!`);
+      } catch (apiErr) {
+        showToast("❌ " + (apiErr.message || "Could not verify reward."));
+      }
     })
     .catch(() => {
       showToast("❌ Could not load ad. Please try again.");
@@ -1102,7 +1048,7 @@ function watchMonetagAd() {
     });
 }
 
-function visitAdsterraLink() {
+async function visitAdsterraLink() {
   haptic();
   if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Please wait...");
   if (isAdsterraRunning) return;
@@ -1118,6 +1064,14 @@ function visitAdsterraLink() {
   isAdsterraRunning = true;
   const btn = document.getElementById("btnAdsterra");
   btn.disabled = true;
+
+  try {
+    await callApi("/api/task/adsterra-start");
+  } catch (err) {
+    isAdsterraRunning = false;
+    btn.disabled = false;
+    return showToast("❌ " + err.message);
+  }
 
   if (tg && tg.openLink) {
     tg.openLink(directLink);
@@ -1137,15 +1091,16 @@ function visitAdsterraLink() {
 
     if (elapsed >= waitMs) {
       clearInterval(timer);
-      const reward = Number(CONFIG.rewardSpins.adsterra || 0);
-      await addSpins(reward, {
-        "dailyCounts/adsterra": userData.dailyCounts.adsterra + 1,
-        totalTasks: (userData.totalTasks || 0) + 1
-      });
-      isAdsterraRunning = false;
-      btn.disabled = false;
-      btn.innerText = "Visit";
-      showToast(`✅ Visit completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
+      try {
+        const res = await callApi("/api/task/adsterra-claim");
+        showToast(`✅ Visit completed! +${res.reward} spin${res.reward !== 1 ? "s" : ""} added.`);
+      } catch (err) {
+        showToast("❌ " + err.message);
+      } finally {
+        isAdsterraRunning = false;
+        btn.disabled = false;
+        btn.innerText = "Visit";
+      }
     }
   }, 1000);
 }
@@ -1172,12 +1127,14 @@ function completeSocialTask(taskId) {
   btn.innerText = "Verifying...";
 
   setTimeout(async () => {
-    const reward = Number(CONFIG.rewardSpins.tgChannel || 0);
-    await addSpins(reward, {
-      [`completedSocial/${taskId}`]: true,
-      totalTasks: (userData.totalTasks || 0) + 1
-    });
-    showToast(`🎉 Channel task completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
+    try {
+      const res = await callApi("/api/task/social-claim", { taskId });
+      showToast(`🎉 Channel task completed! +${res.reward} spin${res.reward !== 1 ? "s" : ""} added.`);
+    } catch (err) {
+      btn.disabled = false;
+      btn.innerText = "Join";
+      showToast("❌ " + err.message);
+    }
   }, 5000);
 }
 
@@ -1193,18 +1150,15 @@ function initAdsgramTaskWidget() {
 
   if (!adsgramTaskListenerAttached) {
     adsgramTaskListenerAttached = true;
-    widget.addEventListener("reward", async () => {
-      const reward = Number(CONFIG.rewardSpins.adsgramTask || 0);
-      await addSpins(reward, {
-        totalTasks: (userData.totalTasks || 0) + 1
-      });
-      showToast(`✅ Sponsor task completed! +${reward} spin${reward !== 1 ? "s" : ""} added.`);
+    widget.addEventListener("reward", () => {
+      // AdsGram Task S2S থেকে Cloudflare Worker-এর মাধ্যমে সরাসরি স্পিন ক্রেডিট হবে
+      showToast("⏳ Sponsor task completed! Crediting your spin...");
     });
   }
 }
 
 // =========================================================
-// 11. Lucky Spin Wheel (Canvas + Atomic TON Rewards)
+// 12. Lucky Spin Wheel (Canvas + Server-Side Reward Engine)
 // =========================================================
 function drawWheelOnCanvas(canvas) {
   if (!canvas || SPIN_SEGMENTS.length === 0) return;
@@ -1258,16 +1212,6 @@ function drawSpinWheel() {
   drawWheelOnCanvas(document.getElementById("loaderSpinWheelCanvas"));
 }
 
-function pickWeightedSegmentIndex() {
-  const totalWeight = SPIN_SEGMENTS.reduce((sum, seg) => sum + Number(seg.weight || 0), 0);
-  let rand = Math.random() * totalWeight;
-  for (let i = 0; i < SPIN_SEGMENTS.length; i++) {
-    rand -= Number(SPIN_SEGMENTS[i].weight || 0);
-    if (rand <= 0) return i;
-  }
-  return 0;
-}
-
 async function spinWheel() {
   haptic("medium");
   if (!isFirebaseLoaded || !userRef) return showToast("Syncing, please wait...");
@@ -1287,24 +1231,17 @@ async function spinWheel() {
   btnSpin.innerText = "Spinning...";
   if (resultBox) resultBox.classList.remove("show");
 
+  let winIndex, winSeg;
   try {
-    const tx = await userRef.child("spins").transaction(curr => {
-      if ((curr || 0) < 1) return;
-      return curr - 1;
-    });
-    if (!tx.committed) {
-      isSpinning = false;
-      renderSpinPage();
-      return showToast("❌ Not enough spins!");
-    }
+    const res = await callApi("/api/spin");
+    winIndex = (res.winIndex >= 0 && res.winIndex < SPIN_SEGMENTS.length) ? res.winIndex : 0;
+    winSeg = res.winSeg;
   } catch (err) {
     isSpinning = false;
     renderSpinPage();
-    return showToast("❌ Server error, please try again!");
+    return showToast("❌ " + (err.message || "Could not start spin!"));
   }
 
-  const winIndex = pickWeightedSegmentIndex();
-  const winSeg = SPIN_SEGMENTS[winIndex];
   const sliceDeg = 360 / SPIN_SEGMENTS.length;
   const targetMod = (360 - winIndex * sliceDeg) % 360;
   const currentMod = ((currentWheelDeg % 360) + 360) % 360;
@@ -1316,55 +1253,22 @@ async function spinWheel() {
   currentWheelDeg += (5 * 360) + delta + jitter;
   canvas.style.transform = `rotate(${currentWheelDeg}deg)`;
 
-  setTimeout(async () => {
-    try {
-      haptic("heavy");
-
-      if (winSeg.type === "ton") {
-        const val = Number(winSeg.value || 0);
-        await userRef.child("tonBalance").transaction(b => roundTon((b || 0) + val));
-        await userRef.child("totalTonEarned").transaction(t => roundTon((t || 0) + val));
-      } else if (winSeg.type === "spin") {
-        const val = Number(winSeg.value || 0);
-        await userRef.child("spins").transaction(s => (s || 0) + val);
-      }
-
-      await userRef.child("totalSpins").transaction(ts => (ts || 0) + 1);
-
-      const spinKey = userRef.child("spinHistory").push().key;
-      const timeStr = new Date(getServerNow()).toLocaleTimeString("en-US", {
-        timeZone: "UTC",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true
-      }) + " UTC";
-
-      await userRef.child(`spinHistory/${spinKey}`).set({
-        label: winSeg.label,
-        type: winSeg.type,
-        value: winSeg.value,
-        timeStr: timeStr,
-        createdAt: getServerNow()
-      });
-
-      if (resultBox) {
-        resultBox.innerText = winSeg.type === "ton"
-          ? `🎉 Congratulations! You won ${winSeg.label}!`
-          : `🎉 Awesome! You received ${winSeg.label}!`;
-        resultBox.classList.add("show");
-      }
-      showToast(`🎉 You won ${winSeg.label}!`);
-    } catch (e) {
-      showToast("❌ Could not credit your reward. Please refresh.");
-    } finally {
-      isSpinning = false;
-      renderSpinPage();
+  setTimeout(() => {
+    haptic("heavy");
+    if (resultBox) {
+      resultBox.innerText = winSeg.type === "ton"
+        ? `🎉 Congratulations! You won ${winSeg.label}!`
+        : `🎉 Awesome! You received ${winSeg.label}!`;
+      resultBox.classList.add("show");
     }
+    showToast(`🎉 You won ${winSeg.label}!`);
+    isSpinning = false;
+    renderAll();
   }, 4300);
 }
 
 // =========================================================
-// 12. Live Leaderboard Logic
+// 13. Live Leaderboard Logic
 // =========================================================
 function loadLeaderboardData() {
   const listEl = document.getElementById("leaderboardList");
@@ -1498,7 +1402,7 @@ function renderLeaderboardUI() {
 }
 
 // =========================================================
-// 13. Referral Functions
+// 14. Referral Functions
 // =========================================================
 function copyReferLink() {
   haptic();
@@ -1546,7 +1450,7 @@ function shareReferLink() {
 }
 
 // =========================================================
-// 14. TON Connect + Manual Address + Direct TON Withdraw
+// 15. TON Connect + Manual Address + Secure TON Withdraw
 // =========================================================
 function isValidTonAddress(addr) {
   return /^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$/.test(String(addr || "").trim());
@@ -1568,30 +1472,28 @@ function initTonConnect() {
   });
 
   tonConnectUI.onStatusChange(async (wallet) => {
-    if (!isFirebaseLoaded || !userRef) return;
+    if (!isFirebaseLoaded) return;
 
-    if (wallet && wallet.account && wallet.account.address) {
-      const friendlyAddress = window.TON_CONNECT_UI.toUserFriendlyAddress(wallet.account.address);
-      if (userData.tonAddress !== friendlyAddress || userData.walletType !== "tonconnect") {
-        await userRef.update({
-          tonAddress: friendlyAddress,
-          walletType: "tonconnect"
-        });
-        showToast("✅ TON Wallet connected successfully!");
+    try {
+      if (wallet && wallet.account && wallet.account.address) {
+        const friendlyAddress = window.TON_CONNECT_UI.toUserFriendlyAddress(wallet.account.address);
+        if (userData.tonAddress !== friendlyAddress || userData.walletType !== "tonconnect") {
+          await callApi("/api/wallet", { tonAddress: friendlyAddress, walletType: "tonconnect" });
+          showToast("✅ TON Wallet connected successfully!");
+        }
+      } else if (userData.walletType === "tonconnect") {
+        await callApi("/api/wallet", { tonAddress: "", walletType: "" });
+        showToast("TON Wallet disconnected.");
       }
-    } else if (userData.walletType === "tonconnect") {
-      await userRef.update({
-        tonAddress: "",
-        walletType: ""
-      });
-      showToast("TON Wallet disconnected.");
+    } catch (err) {
+      showToast("❌ " + err.message);
     }
   });
 }
 
 async function saveManualTonAddress() {
   haptic();
-  if (!isFirebaseLoaded || !userRef) return showToast("Please wait...");
+  if (!isFirebaseLoaded) return showToast("Please wait...");
 
   const input = document.getElementById("manualTonAddress");
   const addr = input.value.trim();
@@ -1601,13 +1503,10 @@ async function saveManualTonAddress() {
   }
 
   try {
-    await userRef.update({
-      tonAddress: addr,
-      walletType: "manual"
-    });
+    await callApi("/api/wallet", { tonAddress: addr, walletType: "manual" });
     showToast("✅ TON wallet address saved!");
   } catch (e) {
-    showToast("❌ Failed to save address.");
+    showToast("❌ " + (e.message || "Failed to save address."));
   }
 }
 
@@ -1622,7 +1521,7 @@ async function submitWithdraw(e) {
   e.preventDefault();
   haptic("medium");
 
-  if (!isFirebaseLoaded || !isConfigLoaded || !userRef) return showToast("Syncing data, please wait...");
+  if (!isFirebaseLoaded || !isConfigLoaded) return showToast("Syncing data, please wait...");
   if (isWithdrawing) return;
 
   const tonAddr = (userData.tonAddress || "").trim();
@@ -1643,57 +1542,12 @@ async function submitWithdraw(e) {
   submitBtn.disabled = true;
   submitBtn.innerText = "Processing...";
 
-  let deducted = false;
   try {
-    const txResult = await userRef.child("tonBalance").transaction((currentBal) => {
-      const bal = roundTon(currentBal || 0);
-      if (bal < tonAmountNum) return;
-      return roundTon(bal - tonAmountNum);
-    });
-
-    if (!txResult.committed) {
-      return showToast("❌ Insufficient TON balance.");
-    }
-    deducted = true;
-
-    const tonAmountFixed = tonAmountNum.toFixed(4);
-    const reqKey = db.ref("withdraws").push().key;
-    const nowTime = getServerNow();
-    const dateStr = new Date(nowTime).toLocaleDateString("en-US", {
-      timeZone: "UTC",
-      year: "numeric",
-      month: "short",
-      day: "2-digit"
-    });
-
-    const withdrawData = {
-      id: reqKey,
-      userId: USER_ID,
-      username: userData.username || "",
-      userName: userData.name || "",
-      method: "TON",
-      walletType: userData.walletType || "manual",
-      tonAddress: tonAddr,
-      tonAmount: tonAmountFixed,
-      date: dateStr,
-      createdAt: nowTime,
-      status: "Pending"
-    };
-
-    const multiUpdate = {};
-    multiUpdate[`withdraws/${reqKey}`] = withdrawData;
-    multiUpdate[`users/${USER_ID}/withdrawHistory/${reqKey}`] = withdrawData;
-
-    await db.ref().update(multiUpdate);
-
+    await callApi("/api/withdraw", { tonAmount: tonAmountNum });
     document.getElementById("withdrawAmount").value = "";
     showToast("✅ TON withdrawal request submitted!");
   } catch (err) {
-    console.error(err);
-    if (deducted) {
-      await userRef.child("tonBalance").transaction(b => roundTon((b || 0) + tonAmountNum));
-    }
-    showToast("❌ Failed to submit withdrawal request.");
+    showToast("❌ " + (err.message || "Failed to submit withdrawal request."));
   } finally {
     isWithdrawing = false;
     submitBtn.disabled = false;
@@ -1702,7 +1556,7 @@ async function submitWithdraw(e) {
 }
 
 // =========================================================
-// 15. App Bootstrap
+// 16. App Bootstrap
 // =========================================================
 document.addEventListener("DOMContentLoaded", async () => {
   injectDynamicStylesAndLoader();
@@ -1715,7 +1569,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     return;
   }
 
-  // Render cached UI immediately during internal page transitions (no flicker)
   hydrateUiFromSessionCache();
   drawSpinWheel();
   renderAll();
