@@ -18,7 +18,7 @@ const db = firebase.database();
 // 2. Secure Backend API (Cloudflare Worker)
 // =========================================================
 // এখানে আপনার Cloudflare Worker-এর আসল URL বসান (শেষে "/" দেবেন না)
-const WORKER_URL = "https://spinton-adsgram-s2s.your-subdomain.workers.dev";
+const WORKER_URL = "https://security-domen-4cea.mh3755904.workers.dev";
 
 async function callApi(endpoint, body = {}) {
   const res = await fetch(`${WORKER_URL}${endpoint}`, {
